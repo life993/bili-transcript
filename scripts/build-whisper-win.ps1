@@ -57,9 +57,30 @@ if (Test-Path $BuildDir) {
 }
 
 $UseVulkan = $false
+$VulkanInclude = $null
+$VulkanLib = $null
+$VulkanGlslc = $null
 if (-not $CpuOnly) {
   if ($env:VULKAN_SDK -and (Test-Path $env:VULKAN_SDK)) {
-    $UseVulkan = $true
+    $VkRoot = (Resolve-Path $env:VULKAN_SDK).Path
+    $VulkanInclude = Join-Path $VkRoot 'Include'
+    $VulkanLib = Join-Path $VkRoot 'Lib\vulkan-1.lib'
+    $VulkanGlslc = Join-Path $VkRoot 'Bin\glslc.exe'
+    $HasHeader = Test-Path (Join-Path $VulkanInclude 'vulkan\vulkan.h')
+    $HasLib = Test-Path $VulkanLib
+    $HasGlslc = Test-Path $VulkanGlslc
+    if (-not $HasGlslc) {
+      $GlslcCmd = Get-Command 'glslc' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+      if ($GlslcCmd) {
+        $VulkanGlslc = $GlslcCmd
+        $HasGlslc = $true
+      }
+    }
+    if ($HasHeader -and $HasLib -and $HasGlslc) {
+      $UseVulkan = $true
+    } else {
+      Write-Warning "检测到 VULKAN_SDK=$VkRoot 但组件不完整（header=$HasHeader, lib=$HasLib, glslc=$HasGlslc），将自动回退编译纯 CPU（多指令集动态分发）版。"
+    }
   } else {
     Write-Warning '未检测到环境变量 VULKAN_SDK，将自动回退编译纯 CPU（多指令集动态分发）版。如需 GPU 加速，请先安装 LunarG Vulkan SDK。'
   }
@@ -80,8 +101,13 @@ $CmakeArgs = @(
 )
 
 if ($UseVulkan) {
-  Write-Host '配置 CMake：Vulkan 通用 GPU + CPU 多指令集动态后端...'
-  $CmakeArgs += '-DGGML_VULKAN=ON'
+  Write-Host "配置 CMake：Vulkan 通用 GPU（$env:VULKAN_SDK）+ CPU 多指令集动态后端..."
+  $CmakeArgs += @(
+    '-DGGML_VULKAN=ON',
+    "-DVulkan_INCLUDE_DIR=$VulkanInclude",
+    "-DVulkan_LIBRARY=$VulkanLib",
+    "-DVulkan_GLSLC_EXECUTABLE=$VulkanGlslc"
+  )
 } else {
   Write-Host '配置 CMake：纯 CPU 多指令集动态后端...'
   $CmakeArgs += '-DGGML_VULKAN=OFF'
