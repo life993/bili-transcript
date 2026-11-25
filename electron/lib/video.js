@@ -69,15 +69,16 @@ function parseInput(text) {
 
 /** 展开短链后得到最终地址（支持最多 3 跳重定向并防止死循环）。 */
 async function resolveInput(client, parsed, { signal, maxHops = 3 } = {}) {
-  if (parsed.kind !== 'short') return parsed;
-  let current = parsed;
+  const initial = typeof parsed === 'string' ? parseInput(parsed) : parsed;
+  if (!initial || initial.kind !== 'short') return initial;
+  let current = initial;
   const visited = new Set([current.shortUrl]);
   for (let hop = 0; hop < maxHops; hop += 1) {
     const location = await client.resolveRedirect(current.shortUrl, { signal });
     if (!location) throw new ParseError('短链没有跳转到有效页面，请换用完整的视频链接试试。');
     const next = parseInput(location);
     if (next.kind !== 'short') {
-      return { ...next, page: next.page ?? parsed.page ?? null };
+      return { ...next, page: next.page ?? initial.page ?? null };
     }
     if (visited.has(next.shortUrl)) {
       throw new ParseError('短链跳转异常，请换用完整的视频链接试试。');

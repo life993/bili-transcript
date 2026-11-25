@@ -54,6 +54,7 @@ const OPENABLE_SUFFIXES = [
   'iesdouyin.com',
   'xiaohongshu.com',
   'kuaishou.com',
+  'weixin.qq.com',
   'mp.weixin.qq.com',
   'channels.weixin.qq.com',
 ];
@@ -93,6 +94,9 @@ function formatSourceTag(result) {
   if (result.source === 'douyin') return `抖音${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
   if (result.source === 'xiaohongshu') return `小红书${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
   if (result.source === 'xhs-note') return '小红书图文';
+  if (result.source === 'kuaishou') return `快手${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
+  if (result.source === 'weixin-article') return '微信公众号';
+  if (result.source === 'weixin') return `微信${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
   if (result.source === 'whisper') {
     const previewTag = result.audioPreview && result.audioPreview.isPreview ? ' · 试看片段' : '';
     return `本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}${previewTag}`;
@@ -1040,6 +1044,7 @@ function createApp() {
     try {
       let prefetchedStreams = null;
       let prefetchedStreamMeta = null;
+      let prefetchedMediaUrls = null;
 
       if (!resolvedResult && directInput) {
         send('media:progress', { phase: 'resolve', percent: 5, format, kind: 'audio' });
@@ -1057,10 +1062,20 @@ function createApp() {
         if (freshCache && freshCache.sourceType === 'bilibili') {
           prefetchedStreams = freshCache.audioStreams;
           prefetchedStreamMeta = freshCache.meta;
+        } else if (freshCache) {
+          prefetchedMediaUrls =
+            Array.isArray(freshCache.mediaUrls) && freshCache.mediaUrls.length
+              ? freshCache.mediaUrls
+              : (freshCache.videoStreams || []).flatMap((s) => (Array.isArray(s.urls) ? s.urls : []));
         }
       } else if (cachedProbe && cachedProbe.sourceType === 'bilibili') {
         prefetchedStreams = cachedProbe.audioStreams;
         prefetchedStreamMeta = cachedProbe.meta;
+      } else if (cachedProbe) {
+        prefetchedMediaUrls =
+          Array.isArray(cachedProbe.mediaUrls) && cachedProbe.mediaUrls.length
+            ? cachedProbe.mediaUrls
+            : (cachedProbe.videoStreams || []).flatMap((s) => (Array.isArray(s.urls) ? s.urls : []));
       }
 
       const cap = audioDownload.getAudioDownloadCapability(resolvedResult);
@@ -1130,6 +1145,7 @@ function createApp() {
         allowPreview,
         prefetchedStreams,
         prefetchedStreamMeta,
+        prefetchedMediaUrls,
         outputPath: targetPath,
         client,
         paths,

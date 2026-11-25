@@ -398,6 +398,7 @@
         onOpenAiSettings?.();
         return;
       }
+      const tpl = currentTemplate();
       const sourceText = String(getSourceText(tpl) || '').trim();
       if (!sourceText) {
         onToast?.('当前文稿为空，无法进行 AI 整理');
@@ -443,7 +444,6 @@
       timerId = setInterval(updateMetricsAndProgress, 500);
       syncButtons();
 
-      const tpl = currentTemplate();
       const reply = await api.aiRun({
         runId: activeRunId,
         templateId: templateSelect.value,

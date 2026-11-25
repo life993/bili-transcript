@@ -187,6 +187,7 @@ async function downloadResultAudio({
   allowPreview = false,
   prefetchedStreams = null,
   prefetchedStreamMeta = null,
+  prefetchedMediaUrls = null,
   outputPath,
   client,
   paths,
@@ -281,8 +282,11 @@ async function downloadResultAudio({
       const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
       const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('douyin') : null;
       const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('douyin') : '';
-      const meta = await douyinImpl.fetchDouyinVideo(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
-      await douyinImpl.downloadDouyinMedia(meta.videoUrls, tmpMediaPath, {
+      const urls =
+        Array.isArray(prefetchedMediaUrls) && prefetchedMediaUrls.length
+          ? prefetchedMediaUrls
+          : (await douyinImpl.fetchDouyinVideo(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal })).videoUrls;
+      await douyinImpl.downloadDouyinMedia(urls, tmpMediaPath, {
         cookieJar,
         cookieHeader,
         signal,
@@ -292,11 +296,15 @@ async function downloadResultAudio({
       const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
       const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('xiaohongshu') : null;
       const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('xiaohongshu') : '';
-      const meta = await xhsImpl.fetchXhsNote(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
-      if (!meta.isVideo || !Array.isArray(meta.videoUrls) || !meta.videoUrls.length) {
-        throw new ExtractError('NO_AUDIO', '这条小红书内容不包含可下载的视频音频轨。');
+      let urls = Array.isArray(prefetchedMediaUrls) && prefetchedMediaUrls.length ? prefetchedMediaUrls : null;
+      if (!urls) {
+        const meta = await xhsImpl.fetchXhsNote(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
+        if (!meta.isVideo || !Array.isArray(meta.videoUrls) || !meta.videoUrls.length) {
+          throw new ExtractError('NO_AUDIO', '这条小红书内容不包含可下载的视频音频轨。');
+        }
+        urls = meta.videoUrls;
       }
-      await xhsImpl.downloadXhsMedia(meta.videoUrls, tmpMediaPath, {
+      await xhsImpl.downloadXhsMedia(urls, tmpMediaPath, {
         cookieJar,
         cookieHeader,
         signal,
@@ -306,14 +314,20 @@ async function downloadResultAudio({
       const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
       const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('kuaishou') : null;
       const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('kuaishou') : '';
-      const meta = await providers.kuaishou.fetchKuaishouVideo(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
-      await providers.kuaishou.downloadKuaishouMedia(meta.videoUrls, tmpMediaPath, { cookieJar, cookieHeader, signal, onProgress: reportDownload });
+      const urls =
+        Array.isArray(prefetchedMediaUrls) && prefetchedMediaUrls.length
+          ? prefetchedMediaUrls
+          : (await providers.kuaishou.fetchKuaishouVideo(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal })).videoUrls;
+      await providers.kuaishou.downloadKuaishouMedia(urls, tmpMediaPath, { cookieJar, cookieHeader, signal, onProgress: reportDownload });
     } else if (cap.sourceType === 'weixin') {
       const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
       const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('weixin') : null;
       const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('weixin') : '';
-      const meta = await providers.weixin.fetchWeixinContent(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
-      const urls = meta.audioUrls.length ? meta.audioUrls : meta.videoUrls;
+      let urls = Array.isArray(prefetchedMediaUrls) && prefetchedMediaUrls.length ? prefetchedMediaUrls : null;
+      if (!urls) {
+        const meta = await providers.weixin.fetchWeixinContent(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
+        urls = meta.audioUrls.length ? meta.audioUrls : meta.videoUrls;
+      }
       if (!urls.length) throw new ExtractError('NO_AUDIO', '这条微信内容不包含可下载的音视频轨。');
       await providers.weixin.downloadWeixinMedia(urls, tmpMediaPath, { cookieJar, cookieHeader, signal, onProgress: reportDownload });
     }

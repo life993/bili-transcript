@@ -54,7 +54,9 @@
     'xhscdn.net',
     'yximgs.com',
     'kwimgs.com',
+    'kwaicdn.com',
     'gifshow.com',
+    'finder.video.qq.com',
     'mmbiz.qpic.cn',
     'wx.qlogo.cn',
   ];
@@ -63,7 +65,7 @@
   const DOUYIN_LINK_RE = /(?:v\.douyin\.com\/|(?:www\.|m\.)?(?:douyin|iesdouyin)\.com\/)/i;
   const XHS_LINK_RE = /(?:xhslink\.(?:com|cn)\/|(?:www\.)?xiaohongshu\.com\/)/i;
   const KS_LINK_RE = /(?:(?:v|c)\.kuaishou\.com\/|(?:www\.|m\.|live\.)?(?:kuaishou|chenzhongtech)\.com\/)/i;
-  const WX_LINK_RE = /(?:mp\.weixin\.qq\.com\/s|channels\.weixin\.qq\.com\/)/i;
+  const WX_LINK_RE = /(?:mp\.weixin\.qq\.com\/s|channels\.weixin\.qq\.com\/|weixin\.qq\.com\/sph\/)/i;
   const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
   const state = {
@@ -1007,6 +1009,12 @@
     else if (code === '-101' || code === '-403' || code === '-352' || code === 'NO_AUDIO') action = { label: '扫码登录 B 站', run: openLogin };
     else if (code === 'DOUYIN_AUTH_REQUIRED') action = { label: '抖音网页登录', run: () => triggerPlatformLogin('douyin') };
     else if (code === 'XHS_AUTH_REQUIRED') action = { label: '小红书网页登录', run: () => triggerPlatformLogin('xiaohongshu') };
+    else if (code === 'KUAISHOU_AUTH_REQUIRED') action = { label: '快手网页登录', run: () => triggerPlatformLogin('kuaishou') };
+    else if (code === 'WEIXIN_AUTH_REQUIRED') action = { label: '登录视频号助手', run: () => triggerPlatformLogin('weixin') };
+    else if (code === 'WEIXIN_SPH_WEB_RESTRICTED') {
+      action = { label: '导入本地视频识别', run: () => triggerPickLocal(true) };
+      secondary = { label: '登录视频号助手', run: () => triggerPlatformLogin('weixin') };
+    }
 
     el.errorActionBtn.hidden = !action;
     el.errorActionBtn.textContent = action ? action.label : '';
@@ -2226,6 +2234,10 @@
         actions.push({ label: '去登录抖音', primary: true, run: () => { el.quickDownloadDialog.close(); openSettings('accounts'); } });
       } else if (err.code === 'XHS_AUTH_REQUIRED') {
         actions.push({ label: '去登录小红书', primary: true, run: () => { el.quickDownloadDialog.close(); openSettings('accounts'); } });
+      } else if (err.code === 'KUAISHOU_AUTH_REQUIRED') {
+        actions.push({ label: '去登录快手', primary: true, run: () => { el.quickDownloadDialog.close(); openSettings('accounts'); } });
+      } else if (err.code === 'WEIXIN_AUTH_REQUIRED' || err.code === 'WEIXIN_SPH_WEB_RESTRICTED') {
+        actions.push({ label: '去登录视频号助手', primary: true, run: () => { el.quickDownloadDialog.close(); openSettings('accounts'); } });
       }
       renderQuickDlError(err.message || '解析视频链接失败', actions);
       return;
@@ -2243,8 +2255,7 @@
     }
     if (el.quickDlCover) {
       if (reply.coverUrl) {
-        el.quickDlCover.src = reply.coverUrl;
-        el.quickDlCover.hidden = false;
+        setSafeImage(el.quickDlCover, reply.coverUrl);
       } else {
         el.quickDlCover.hidden = true;
       }
@@ -2285,6 +2296,33 @@
         `当前 B 站账号仅获取到${dur}试看流。建议先扫码登录已充电/有权限账号以获取完整文件。`,
         [{ label: '扫码登录 B 站', primary: true, run: () => { el.quickDownloadDialog.close(); openLogin(); } }],
       );
+    } else if (
+      reply.mediaNotice &&
+      ((quickDlState.action === 'video' && !reply.supportsVideo) || (quickDlState.action === 'audio' && !reply.supportsAudio))
+    ) {
+      const noticeActions = [];
+      if (reply.supportsImages) {
+        noticeActions.push({
+          label: '改为保存高清封面',
+          primary: true,
+          run: () => {
+            quickDlState.action = 'images';
+            if (el.quickDlHeading) el.quickDlHeading.textContent = '保存高清封面 / 无水印原图';
+            if (el.quickDlVideoOptions) el.quickDlVideoOptions.hidden = true;
+            if (el.quickDlAudioOptions) el.quickDlAudioOptions.hidden = true;
+            if (el.quickDlImagesOptions) el.quickDlImagesOptions.hidden = false;
+            const count = reply.imageCount || 1;
+            if (el.quickDlImagesHint) {
+              el.quickDlImagesHint.textContent =
+                count > 1 ? `检测到 ${count} 张高清原图，将自动创建同名文件夹保存。` : '将保存该视频号的高清原图封面至所选目录。';
+            }
+            if (el.quickDlStartLabel) el.quickDlStartLabel.textContent = count > 1 ? `保存全部 ${count} 张原图` : '保存高清封面';
+            if (el.quickDlStartBtn) el.quickDlStartBtn.disabled = false;
+            renderQuickDlError('');
+          },
+        });
+      }
+      renderQuickDlError(reply.mediaNotice, noticeActions);
     }
     if (el.quickDlBody) el.quickDlBody.hidden = false;
   }

@@ -362,3 +362,145 @@ test('AI 云端多块受控并发：3 路并行乱序返回仍严格按原序流
   assert.equal(streamed.join(''), '块1内容\n\n块2内容\n\n块3内容', '乱序完成仍应按原序流式输出');
   assert.equal(stages.at(-1), 'done');
 });
+
+test('AI 整理面板回归：点击开始整理不应触发 tpl 暂时性死区报错并正确透传模板', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+
+  function makeEl(id = '') {
+    const listeners = {};
+    const classes = new Set();
+    return {
+      id,
+      value: '',
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      title: '',
+      style: {},
+      dataset: {},
+      scrollTop: 0,
+      scrollHeight: 100,
+      clientHeight: 100,
+      children: [],
+      classList: {
+        add: (...names) => names.forEach((n) => classes.add(n)),
+        remove: (...names) => names.forEach((n) => classes.delete(n)),
+        toggle: (n, force) => (force === undefined ? (classes.has(n) ? classes.delete(n) : classes.add(n)) : force ? classes.add(n) : classes.delete(n)),
+        contains: (n) => classes.has(n),
+      },
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+      append(...nodes) {
+        this.children.push(...nodes);
+      },
+      replaceChildren(...nodes) {
+        this.children = [...nodes];
+      },
+      addEventListener(evt, fn) {
+        (listeners[evt] ||= []).push(fn);
+      },
+      dispatch(evt) {
+        return Promise.all((listeners[evt] || []).map((fn) => fn({ target: this, preventDefault() {} })));
+      },
+      setAttribute() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+    };
+  }
+
+  const runBtn = makeEl('aiRunBtn');
+  const templateSelect = makeEl('aiTemplateSelect');
+  const outputEl = makeEl('aiOutput');
+  const statusEl = makeEl('aiStatus');
+  const panel = makeEl('aiPanel');
+  const sandbox = {
+    window: {
+      requestAnimationFrame: (fn) => setTimeout(fn, 0),
+      cancelAnimationFrame: (id) => clearTimeout(id),
+    },
+    document: {
+      createElement: (tag) => makeEl(tag),
+      createDocumentFragment: () => makeEl('frag'),
+      createTextNode: (t) => ({ textContent: String(t) }),
+    },
+    setInterval,
+    clearInterval,
+    setTimeout,
+    clearTimeout,
+    Date,
+    Math,
+    Promise,
+  };
+  sandbox.window.window = sandbox.window;
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'aiPanel.js'), 'utf8');
+  vm.runInNewContext(src, sandbox);
+
+  let receivedTpl = null;
+  let aiRunPayload = null;
+  const templates = [
+    { id: 'summary', name: '结构化摘要', hint: '生成要点', markdownOutput: true },
+    { id: 'bilingual-srt', name: '中英双语字幕', hint: '生成双语', markdownOutput: false },
+  ];
+  const ctrl = sandbox.window.BiliAi.createAiController({
+    panel,
+    templateSelect,
+    speedToggleBtn: makeEl('speed'),
+    viewToggleBtn: makeEl('view'),
+    hintEl: makeEl('hint'),
+    runBtn,
+    stopBtn: makeEl('stop'),
+    progressTrackEl: makeEl('track'),
+    progressFillEl: makeEl('fill'),
+    stateDotEl: makeEl('dot'),
+    statusEl,
+    metricsEl: makeEl('metrics'),
+    thinkCardEl: makeEl('thinkCard'),
+    thinkToggleBtn: makeEl('thinkToggle'),
+    thinkLabelEl: makeEl('thinkLabel'),
+    thinkBodyEl: makeEl('thinkBody'),
+    outputEl,
+    renderEl: makeEl('render'),
+    scrollBottomBtn: makeEl('scroll'),
+    copyBtn: makeEl('copy'),
+    applyBtn: makeEl('apply'),
+    exportDocxBtn: makeEl('docx'),
+    exportMdBtn: makeEl('md'),
+    closeBtn: makeEl('close'),
+    configTipBtn: makeEl('configTip'),
+    api: {
+      aiRun: async (payload) => {
+        aiRunPayload = payload;
+        return { ok: true, text: '# 整理结果\n内容完成' };
+      },
+      aiCancel: () => {},
+      copyText: async () => {},
+      saveExport: async () => ({ ok: true }),
+      showInFolder: () => {},
+    },
+    getBuiltinTemplates: () => templates,
+    getAiSettings: () => ({ baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', hasApiKey: true, speedMode: 'fast' }),
+    getSourceText: (tpl) => {
+      receivedTpl = tpl;
+      return tpl && tpl.id === 'bilingual-srt' ? '1\n00:00:00,000 --> 00:00:02,000\n你好' : '这是一段原始文稿';
+    },
+    getCurrentTitle: () => '测试视频',
+    getCurrentHistoryId: () => 'h1',
+    onApplyToEditor: () => {},
+    onOpenAiSettings: () => {},
+    onSpeedModeChange: () => {},
+    onToast: () => {},
+  });
+
+  ctrl.renderTemplates();
+  templateSelect.value = 'bilingual-srt';
+  await runBtn.dispatch('click');
+
+  assert.ok(receivedTpl && receivedTpl.id === 'bilingual-srt', 'getSourceText 应拿到当前选中的模板对象');
+  assert.equal(aiRunPayload.templateId, 'bilingual-srt');
+  assert.match(aiRunPayload.text, /00:00:00,000/, '双语字幕模板应使用 SRT 原文');
+  assert.equal(outputEl.textContent, '# 整理结果\n内容完成');
+});

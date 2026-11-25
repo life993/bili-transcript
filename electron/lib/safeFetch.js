@@ -241,6 +241,11 @@ function createTransportLayer({ http: httpImpl = http, https: httpsImpl = https 
     for (let hop = 0; ; hop += 1) {
       const target = assertSafeUrl(currentUrl);
       const reqHeaders = buildRequestHeaders(headers, target, cookieJar);
+      if (currentBody !== undefined && currentBody !== null) {
+        if (typeof currentBody === 'string' || Buffer.isBuffer(currentBody) || ArrayBuffer.isView(currentBody)) {
+          reqHeaders['content-length'] = String(Buffer.byteLength(currentBody));
+        }
+      }
       res = await requestOnce(target, {
         method: currentMethod,
         headers: reqHeaders,

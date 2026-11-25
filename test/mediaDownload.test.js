@@ -307,3 +307,84 @@ test('mediaDownload：探测流缓存复用、充电试看拦截与一键素材�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('mediaDownload：首页跳过文稿直接通过原始 B 站链接/短链探测不应错传字符串导致 -404', async () => {
+  try {
+    let seenRef = null;
+    const mockClient = {
+      resolveRedirect: async () => 'https://www.bilibili.com/video/BV1WU411U7Yb/?p=2',
+      callApi: async (apiPath, { params }) => {
+        if (apiPath === '/x/web-interface/view') {
+          seenRef = params;
+          assert.equal(params.bvid, 'BV1WU411U7Yb', '必须解析出真实 bvid，绝不能传 undefined');
+          return {
+            bvid: 'BV1WU411U7Yb',
+            aid: 12345,
+            title: '首页直接下载回归测试',
+            owner: { name: '测试UP', mid: 1, face: '' },
+            duration: 120,
+            pic: 'https://i0.hdslb.com/bfs/archive/demo.jpg',
+            pages: [
+              { page: 1, cid: 1001, part: 'P1', duration: 60 },
+              { page: 2, cid: 1002, part: 'P2', duration: 60 },
+            ],
+          };
+        }
+        return null;
+      },
+    };
+    const mockDeps = {
+      video: {
+        inspectMediaStreams: async () => ({
+          streams: [{ id: 30280, quality: '192K', bandwidth: 192000, urls: ['https://upos.bilivideo.com/a.m4s'] }],
+          videoStreams: [
+            {
+              id: '80-avc',
+              qn: 80,
+              quality: '1080P 高清',
+              width: 1920,
+              height: 1080,
+              fps: 30,
+              bandwidth: 1500000,
+              codec: 'avc',
+              codecLabel: 'H.264',
+              codecDesc: '通用兼容',
+              estimatedBytes: 12000000,
+              urls: ['https://upos.bilivideo.com/v.m4s'],
+              watermarkFree: true,
+            },
+          ],
+          meta: { isPreview: false, expectedDurationSec: 60, streamDurationSec: 60 },
+        }),
+      },
+    };
+
+    // 普通 B 站链接（使用真实 video.parseInput + video.resolveInput + video.fetchVideo）
+    const direct = await mediaDownload.probeDownloadOptions({
+      input: 'https://www.bilibili.com/video/BV1WU411U7Yb/',
+      client: mockClient,
+      deps: mockDeps,
+    });
+    assert.equal(seenRef.bvid, 'BV1WU411U7Yb');
+    assert.equal(direct.title, '首页直接下载回归测试');
+    assert.equal(direct.supportsVideo, true);
+    assert.equal(direct.supportsAudio, true);
+    assert.equal(direct.supportsImages, true);
+
+    // b23.tv 短链（应正确展开并选中 p=2）
+    const shortRes = await mediaDownload.probeDownloadOptions({
+      input: 'https://b23.tv/demoShort',
+      client: mockClient,
+      deps: mockDeps,
+    });
+    assert.equal(shortRes.currentPage, 2);
+
+    // 收藏夹链接应给出明确提示
+    await assert.rejects(
+      () => mediaDownload.probeDownloadOptions({ input: 'https://www.bilibili.com/list/ml123456789', client: mockClient, deps: mockDeps }),
+      (err) => err && err.code === 'COLLECTION_NOT_DIRECT',
+    );
+  } finally {
+    mediaDownload.clearProbeCache();
+  }
+});

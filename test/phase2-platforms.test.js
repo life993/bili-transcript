@@ -12,6 +12,8 @@ test('多平台自动识别：精准区分 B 站、抖音、小红书、快手�
   assert.equal(providers.detectPlatform('https://v.kuaishou.com/abcXYZ'), 'kuaishou');
   assert.equal(providers.detectPlatform('https://www.kuaishou.com/short-video/3x8a9b0c'), 'kuaishou');
   assert.equal(providers.detectPlatform('https://mp.weixin.qq.com/s/aBcDeFg123'), 'weixin');
+  assert.equal(providers.detectPlatform('https://weixin.qq.com/sph/AopWExNkc4'), 'weixin');
+  assert.equal(providers.detectPlatform('https://channels.weixin.qq.com/finder-preview/pages/sph?id=AopWExNkc4'), 'weixin');
   assert.equal(providers.detectPlatform('https://channels.weixin.qq.com/platform/post/list'), 'weixin');
   assert.equal(providers.detectPlatform('https://www.bilibili.com/list/ml123456'), 'bilibili');
 });
@@ -23,6 +25,8 @@ test('快手解析：短链展开、APOLLO_STATE 无水印多码率提取与白�
   });
   assert.equal(safeFetch.isAllowedHost('v.kuaishou.com'), true);
   assert.equal(safeFetch.isAllowedHost('txmov2.a.kwimgs.com'), true);
+  assert.equal(safeFetch.isAllowedHost('v23-3.kwaicdn.com'), true);
+  assert.equal(safeFetch.isAllowedHost('v1.kwaicdn.com'), true);
 
   const html = `<script>window.__APOLLO_STATE__=${JSON.stringify({
     defaultClient: {
@@ -54,12 +58,83 @@ test('快手解析：短链展开、APOLLO_STATE 无水印多码率提取与白�
   assert.equal(meta.videoQualities[0].quality, '1080P');
   assert.equal(meta.videoQualities[0].urls[0], 'https://txmov2.a.kwimgs.com/1080.mp4');
   assert.equal(meta.videoUrls[0], 'https://txmov2.a.kwimgs.com/720.mp4', '转写应优先低码率');
+
+  // 快手 H5 分享页 window.INIT_STATE 解析（含 kwaicdn.com 多码率与 kbps 码率换算）
+  const h5Html = `<script>window.INIT_STATE = ${JSON.stringify({
+    'photo-key': {
+      photo: {
+        photoId: '3xjfh7kc5mzbmbg',
+        caption: '当你在印钞厂上班时',
+        userName: '一条泡泡鱼',
+        duration: 28833,
+        coverUrls: [{ url: 'https://p23.a.yximgs.com/cover.jpg' }],
+        mainMvUrls: [{ url: 'https://txmov2.a.kwimgs.com/mv.mp4' }],
+        manifest: {
+          adaptationSet: [
+            {
+              representation: [
+                { width: 1280, height: 720, avgBitrate: 1099, qualityLabel: '高清', url: 'https://v23-3.kwaicdn.com/hd.mp4' },
+                { width: 1280, height: 720, avgBitrate: 651, qualityLabel: '标清', url: 'https://v23-3.kwaicdn.com/sd.mp4' },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  })};</script>`;
+  const h5Meta = providers.kuaishou.parseKuaishouH5Html(h5Html, '3xjfh7kc5mzbmbg');
+  assert.equal(h5Meta.title, '当你在印钞厂上班时');
+  assert.equal(h5Meta.author, '一条泡泡鱼');
+  assert.equal(h5Meta.duration, 29);
+  assert.equal(h5Meta.videoQualities[0].urls[0], 'https://v23-3.kwaicdn.com/hd.mp4');
+  assert.ok(h5Meta.videoQualities[0].estimatedBytes > 3000000, 'kbps 码率应换算为 bps 计算预估文件体积');
+  assert.equal(h5Meta.videoUrls[0], 'https://v23-3.kwaicdn.com/sd.mp4', '转写应优先低码率');
 });
 
 test('微信生态合规解析：公众号文章正文/内嵌音频/高清配图提取与创作者助手未登录提示', async () => {
   assert.equal(safeFetch.isAllowedHost('mp.weixin.qq.com'), true);
+  assert.equal(safeFetch.isAllowedHost('weixin.qq.com'), true);
   assert.equal(safeFetch.isAllowedHost('res.wx.qq.com'), true);
   assert.equal(safeFetch.isAllowedHost('channels.weixin.qq.com'), true);
+  assert.equal(safeFetch.isAllowedHost('finder.video.qq.com'), true);
+
+  assert.deepEqual(providers.weixin.parseWeixinInput('视频号分享 https://weixin.qq.com/sph/AopWExNkc4 看看'), {
+    kind: 'sph',
+    shortId: 'AopWExNkc4',
+    url: 'https://weixin.qq.com/sph/AopWExNkc4',
+  });
+  assert.deepEqual(providers.weixin.parseWeixinInput('https://channels.weixin.qq.com/finder-preview/pages/sph?id=AopWExNkc4'), {
+    kind: 'sph',
+    shortId: 'AopWExNkc4',
+    url: 'https://weixin.qq.com/sph/AopWExNkc4',
+  });
+
+  // 视频号官方公开预览接口：无网页视频流时，allowMetadataOnly 返回真实元信息与高清封面，提取模式抛出带作品信息的精准提示
+  const sphApiJson = {
+    data: {
+      authorInfo: { nickname: '聊科技的老K' },
+      feedInfo: {
+        description: '主业失速，AI重投入？\n第二行补充说明',
+        coverUrl: 'https://finder.video.qq.com/251/20304/stodownload?id=1',
+        picInfo: [],
+      },
+    },
+    errCode: 0,
+  };
+  const mockSphFetch = async () => ({ ok: true, status: 201, json: () => sphApiJson });
+  const metaOnly = await providers.weixin.fetchWeixinContent('https://weixin.qq.com/sph/AopWExNkc4', {
+    fetchImpl: mockSphFetch,
+    allowMetadataOnly: true,
+  });
+  assert.equal(metaOnly.title, '主业失速，AI重投入？');
+  assert.equal(metaOnly.author, '聊科技的老K');
+  assert.equal(metaOnly.imageUrls[0], 'https://finder.video.qq.com/251/20304/stodownload?id=1');
+  assert.match(metaOnly.mediaNotice, /高清封面/);
+
+  await assert.rejects(
+    () => providers.weixin.fetchWeixinContent('https://weixin.qq.com/sph/AopWExNkc4', { fetchImpl: mockSphFetch }),
+    (err) => err && err.code === 'WEIXIN_SPH_WEB_RESTRICTED' && /主业失速/.test(err.message) && /聊科技的老K/.test(err.message),
+  );
 
   const html = `
     <html>

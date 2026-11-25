@@ -280,7 +280,11 @@ async function probeDownloadOptions({
     const platform = providers.detectPlatform(raw);
     sourceType = platform;
     if (platform === 'bilibili') {
-      const parsed = await videoImpl.resolveInput(client, raw, { signal });
+      const initial = videoImpl.parseInput(raw);
+      const parsed = initial.kind === 'short' ? await videoImpl.resolveInput(client, initial, { signal }) : initial;
+      if (parsed && parsed.kind === 'collection') {
+        throw new ExtractError('COLLECTION_NOT_DIRECT', '合集、收藏夹和稍后再看链接请先点击「提取文稿」展开列表后，再选择具体视频下载。');
+      }
       const info = await videoImpl.fetchVideo(client, parsed, { signal });
       const chosenPage = videoImpl.selectPage(info, page || parsed.page || 1);
       resolvedResult = {
@@ -324,6 +328,7 @@ async function probeDownloadOptions({
         result: resolvedResult,
         videoStreams: meta.videoQualities || [],
         audioStreams: [],
+        mediaUrls: meta.videoUrls || [],
         imageUrls: meta.imageUrls || [],
         coverUrl: meta.pic || '',
         meta: { isPreview: false },
@@ -379,6 +384,7 @@ async function probeDownloadOptions({
         result: resolvedResult,
         videoStreams: meta.videoQualities || [],
         audioStreams: [],
+        mediaUrls: meta.videoUrls || [],
         imageUrls: meta.imageUrls || [],
         coverUrl: meta.pic || '',
         meta: { isPreview: false },
@@ -433,6 +439,7 @@ async function probeDownloadOptions({
         result: resolvedResult,
         videoStreams: meta.videoQualities || [],
         audioStreams: [],
+        mediaUrls: meta.videoUrls || [],
         imageUrls: meta.imageUrls || [],
         coverUrl: meta.pic || '',
         meta: { isPreview: false },
@@ -447,10 +454,10 @@ async function probeDownloadOptions({
         durationText: meta.durationText || video.formatDuration(meta.duration || 0),
         coverUrl: meta.pic || '',
         watermarkFree: true,
-        watermarkFreeLabel: '快手原生无水印源流 · 100% 原始画质',
-        isImageOnly: false,
-        supportsVideo: qualities.length > 0,
-        supportsAudio: qualities.length > 0 || (meta.videoUrls && meta.videoUrls.length > 0),
+        watermarkFreeLabel: meta.isImageNote ? '快手原生无水印图集' : '快手原生无水印源流 · 100% 原始画质',
+        isImageOnly: Boolean(meta.isImageNote),
+        supportsVideo: !meta.isImageNote && qualities.length > 0,
+        supportsAudio: !meta.isImageNote && (qualities.length > 0 || (meta.videoUrls && meta.videoUrls.length > 0)),
         supportsImages: Boolean((meta.imageUrls && meta.imageUrls.length) || meta.pic),
         videoQualities: qualities,
         imageCount: (meta.imageUrls && meta.imageUrls.length) || (meta.pic ? 1 : 0),
@@ -462,7 +469,13 @@ async function probeDownloadOptions({
     } else if (platform === 'weixin') {
       const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('weixin') : null;
       const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('weixin') : '';
-      const meta = await providers.weixin.fetchWeixinContent(raw, { cookieJar, cookieHeader, fallbackSniff, signal });
+      const meta = await providers.weixin.fetchWeixinContent(raw, {
+        cookieJar,
+        cookieHeader,
+        fallbackSniff,
+        allowMetadataOnly: true,
+        signal,
+      });
       resolvedResult = {
         platform: 'weixin',
         source: meta.isArticleOnly ? 'weixin-article' : 'weixin',
@@ -482,11 +495,13 @@ async function probeDownloadOptions({
         images: meta.imageUrls || [],
       };
       const qualities = (meta.videoQualities || []).map((q) => summarizeVideoQualityForUi(q, 0));
+      const mediaUrls = (meta.audioUrls && meta.audioUrls.length ? meta.audioUrls : meta.videoUrls) || [];
       const probeToken = saveProbeCache({
         sourceType: meta.isArticleOnly ? 'weixin-article' : 'weixin',
         result: resolvedResult,
         videoStreams: meta.videoQualities || [],
         audioStreams: [],
+        mediaUrls,
         imageUrls: meta.imageUrls || [],
         coverUrl: meta.pic || '',
         meta: { isPreview: false },
@@ -494,14 +509,18 @@ async function probeDownloadOptions({
       return {
         probeToken,
         sourceType: meta.isArticleOnly ? 'weixin-article' : 'weixin',
-        platformLabel: '微信',
+        platformLabel: meta.kind === 'sph' ? '微信视频号' : '微信',
         title: meta.title,
         author: meta.author || '',
         durationSec: meta.duration || 0,
         durationText: meta.durationText || '',
         coverUrl: meta.pic || '',
         watermarkFree: true,
-        watermarkFreeLabel: meta.isArticleOnly ? '公众号高清配图' : '微信原画媒体流',
+        watermarkFreeLabel: meta.isArticleOnly
+          ? '公众号高清配图'
+          : meta.kind === 'sph' && !meta.hasMedia
+            ? '视频号高清封面'
+            : '微信原画媒体流',
         isImageOnly: Boolean(meta.isArticleOnly),
         supportsVideo: qualities.length > 0,
         supportsAudio: Boolean((meta.videoUrls && meta.videoUrls.length) || (meta.audioUrls && meta.audioUrls.length)),
@@ -511,6 +530,7 @@ async function probeDownloadOptions({
         audioHint: '微信音视频音轨',
         canCopyM4a: false,
         previewMeta: null,
+        mediaNotice: meta.mediaNotice || '',
         result: resolvedResult,
       };
     }
@@ -1014,7 +1034,7 @@ async function downloadResultVideo({
   }
 }
 
-function buildImageHeaders(sourceType) {
+function buildImageHeaders(sourceType, url = '') {
   if (sourceType === 'bilibili') {
     return { 'User-Agent': USER_AGENT, Referer: 'https://www.bilibili.com/' };
   }
@@ -1028,7 +1048,10 @@ function buildImageHeaders(sourceType) {
     return { 'User-Agent': USER_AGENT, Referer: 'https://www.kuaishou.com/' };
   }
   if (sourceType === 'weixin' || sourceType === 'weixin-article') {
-    return { 'User-Agent': USER_AGENT, Referer: 'https://mp.weixin.qq.com/' };
+    const referer = /finder\.video\.qq\.com|channels\.weixin\.qq\.com/i.test(String(url || ''))
+      ? 'https://channels.weixin.qq.com/'
+      : 'https://mp.weixin.qq.com/';
+    return { 'User-Agent': USER_AGENT, Referer: referer };
   }
   return { 'User-Agent': USER_AGENT };
 }
@@ -1086,11 +1109,11 @@ async function downloadImageCollection({
   const outDir = uniqueUrls.length > 1 ? pickUniqueDir(targetDir, `${baseTitle}（原图）`) : targetDir;
   await fsp.mkdir(outDir, { recursive: true });
 
-  const headers = buildImageHeaders(sourceType);
   const savedFiles = [];
   for (let i = 0; i < uniqueUrls.length; i += 1) {
     throwIfAborted(signal);
     const url = uniqueUrls[i];
+    const headers = buildImageHeaders(sourceType, url);
     const ext = guessImageExt(url);
     const filename =
       uniqueUrls.length === 1

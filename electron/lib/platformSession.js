@@ -51,7 +51,7 @@ const PLATFORMS = Object.freeze({
     cookieDomains: ['kuaishou.com', 'chenzhongtech.com'],
     authCookies: ['kuaishou.server.web_st', 'kuaishou.server.web_ph', 'passToken', 'userId'],
     oauthPopupHosts: ['kuaishou.com', 'chenzhongtech.com', 'open.weixin.qq.com', 'wx.qq.com', 'graph.qq.com'],
-    mediaHostRe: /(?:gifshow|kuaishouzt|yximgs|kwimgs|kuaishou)\./i,
+    mediaHostRe: /(?:kwaicdn|kwaizt|ecukwai|gifshow|kuaishouzt|yximgs|kwimgs|kuaishou)\./i,
   },
   weixin: {
     id: 'weixin',
@@ -62,7 +62,7 @@ const PLATFORMS = Object.freeze({
     cookieDomains: ['channels.weixin.qq.com', 'weixin.qq.com'],
     authCookies: ['sessionid', 'wxuin', 'finder_username'],
     oauthPopupHosts: ['channels.weixin.qq.com', 'mp.weixin.qq.com', 'open.weixin.qq.com', 'wx.qq.com'],
-    mediaHostRe: /(?:finder\.video\.qq|mpvideo\.qpic|res\.wx\.qq)\./i,
+    mediaHostRe: /(?:finder\.video\.qq|vweixinf\.tc\.qq|wxapp\.tc\.qq|mpvideo\.qpic|res\.wx\.qq)\./i,
   },
 });
 
@@ -449,7 +449,7 @@ async function openLoginWindow(platform, parentWindow = null) {
         const nickname = (online.verified && online.nickname) || local.nickname || '';
         savePlatformMeta('douyin', { verifiedLoggedIn: true, nickname, tokenHash: local.tokenHash || '' });
         detectedStatus = { platform: 'douyin', label: spec.label, loggedIn: true, nickname };
-      } else {
+      } else if (platform === 'xiaohongshu') {
         const pageAuth = await probeXhsPageAuth(win);
         const webSessionCookie = cookies.find((c) => c.name === 'web_session' && isCookieActive(c));
         const tokenHash = webSessionCookie ? hashToken(webSessionCookie.value) : '';
@@ -459,6 +459,11 @@ async function openLoginWindow(platform, parentWindow = null) {
         const nickname = (pageAuth && pageAuth.nickname) || local.nickname || '';
         savePlatformMeta('xiaohongshu', { verifiedLoggedIn: true, nickname, tokenHash });
         detectedStatus = { platform: 'xiaohongshu', label: spec.label, loggedIn: true, nickname };
+      } else {
+        const local = evaluatePlatformCookies(platform, cookies, loadPlatformMeta()[platform]);
+        if (!local.loggedIn) return;
+        savePlatformMeta(platform, { verifiedLoggedIn: true, nickname: local.nickname || '', tokenHash: local.tokenHash || '' });
+        detectedStatus = { platform, label: spec.label, loggedIn: true, nickname: local.nickname || '' };
       }
 
       if (!wasAlreadyLoggedIn && detectedStatus && detectedStatus.loggedIn) {

@@ -1,7 +1,7 @@
 {
   "name": "bili-transcript",
   "productName": "视频文稿助手",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "支持 B 站 / 抖音 / 小红书 / 快手 / 微信生态及本地音视频，离线提取文稿、无损无水印下载、AI 润色与知识库检索",
   "main": "electron/main.js",
   "private": true,

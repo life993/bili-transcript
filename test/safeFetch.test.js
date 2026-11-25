@@ -239,3 +239,15 @@ test('下载：resume=true 时支持 HTTP Range 断点续传与 416 自动重置
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('safeFetch：POST 携带字符串 body 时自动补充准确 content-length 头', async () => {
+  const payload = JSON.stringify({ shortUri: 'AopWExNkc4', label: '中文' });
+  const { layer, transport } = makeLayer(() => ({ status: 201, body: '{"ok":true}' }));
+  const res = await layer.safeFetch('https://channels.weixin.qq.com/finder-preview/api/feed/get_feed_info', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(transport.calls[0].headers['content-length'], String(Buffer.byteLength(payload)));
+});

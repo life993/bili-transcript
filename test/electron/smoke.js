@@ -322,6 +322,7 @@ app.whenReady().then(async () => {
         ['https://xhslink.cn/o/2rbZ4koEkXI', '小红书'],
         ['https://v.kuaishou.com/abc123', '快手'],
         ['https://mp.weixin.qq.com/s/demoArticle', '微信'],
+        ['https://weixin.qq.com/sph/AopWExNkc4', '微信'],
       ]) {
         await js(`(() => { const i = document.getElementById('urlInput'); i.value = ${JSON.stringify(sampleUrl)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
         assert.equal(await js("document.getElementById('inputPlatformTag').hidden"), false, `应显示 ${expectedTag} 平台徽标`);
@@ -338,11 +339,17 @@ app.whenReady().then(async () => {
       await click('#extractOptionsBtn');
       assert.equal(await js("document.getElementById('extractOptionsPopover').hidden"), true, '再次点击应关闭浮层');
 
-      // 首页命令条拆分式「快捷下载 ▾」菜单展开与收起
+      // 首页命令条拆分式「快捷下载 ▾」菜单展开、直接探测 B 站原视频（跳过提取文稿）
+      await js("(() => { const i = document.getElementById('urlInput'); i.value = 'https://www.bilibili.com/video/BV1WU411U7Yb/'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
       await click('#quickDownloadMenuBtn');
       assert.equal(await js("document.getElementById('quickDownloadMenu').hidden"), false, '应展开快捷下载下拉菜单');
-      await click('#quickDownloadMenuBtn');
-      assert.equal(await js("document.getElementById('quickDownloadMenu').hidden"), true, '再次点击应关闭快捷下载下拉菜单');
+      await click('[data-quick-action="video"]');
+      await waitFor('快捷下载弹窗打开并探测完成', "document.getElementById('quickDownloadDialog').open && document.getElementById('quickDlLoading').hidden");
+      assert.equal(await js("document.getElementById('quickDlBody').hidden"), false, '直接下载应成功探测 B 站视频而不报 -404');
+      assert.equal(await js("document.getElementById('quickDlStartBtn').disabled"), false, '探测完成后开始下载按钮应可用');
+      assert.ok((await js("document.getElementById('quickDlQualitySelect').options.length")) >= 1, '应展示可选视频清晰度');
+      await js("document.getElementById('quickDownloadDialog').close(), true");
+      await js("(() => { const i = document.getElementById('urlInput'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
 
       // 结果页吸底导出栏「下载媒体 ∨」三段式浮层（视频 MP4 / 音频 / 素材包）交互
       assert.equal(await js("document.getElementById('audioDownloadWrap').hidden"), false, 'B 站结果页应展示下载媒体入口');
