@@ -199,7 +199,8 @@ test('音频流：按码率从低到高排列，主地址失败时自动换备�
     ['64K', '192K'],
   );
   assert.deepEqual(streams[0].urls, ['https://up.bilivideo.com/low.m4s', 'https://bk.bilivideo.com/low.m4s']);
-  assert.deepEqual(client.calls[0].options.params, { cid: 111, fnval: 16, fnver: 0, fourk: 1, bvid: 'BV1WU411U7Yb' });
+  assert.deepEqual(client.calls[0].options.params, { cid: 111, qn: 80, fnval: 4048, fnver: 0, fourk: 1, bvid: 'BV1WU411U7Yb' });
+  assert.equal(client.calls[0].options.headers.Referer, 'https://www.bilibili.com/video/BV1WU411U7Yb/');
 
   // 老视频没有 dash.audio 时，兜底返回 durl 单流媒体
   const legacyClient = fakeClient({
@@ -240,4 +241,78 @@ test('时长与文件名的展示', () => {
   assert.equal(video.formatDuration(120), '2 分钟');
   assert.equal(video.formatDuration(3672), '1 小时 1 分 12 秒');
   assert.equal(video.formatDuration(undefined), '0 秒');
+});
+
+test('充电专属与付费权限解析，以及试看截断流完整度校验', async () => {
+  const chargeView = {
+    ...viewData,
+    bvid: 'BV1PCyZzNEbf',
+    duration: 1575,
+    pages: [{ page: 1, cid: 43886772814, part: '正片', duration: 1575 }],
+    is_upower_exclusive: true,
+    is_upower_play: false,
+    is_upower_preview: true,
+    rights: { ugc_pay: 0, arc_pay: 0, pay: 0, free_watch: 0 },
+  };
+  const info = video.normalizeVideo(chargeView);
+  assert.equal(info.access.isUpowerExclusive, true);
+  assert.equal(info.access.isUpowerPlay, false);
+  assert.equal(info.access.requiresCharge, true);
+  assert.equal(info.access.isRestricted, true);
+
+  // 1. 复现真实充电试看响应：timelength 标为全片 1574s，但无 DASH 音轨且 durl 仅 300s
+  const previewClient = fakeClient({
+    '/x/player/playurl': {
+      timelength: 1574166,
+      durl: [{ length: 300133, size: 11416470, url: 'https://up.bilivideo.com/preview.mp4', backup_url: [] }],
+    },
+  });
+  const previewRes = await video.inspectAudioStreams(previewClient, info, 43886772814, { pageDuration: 1575 });
+  assert.equal(previewRes.streams.length, 1);
+  assert.equal(previewRes.meta.isPreview, true);
+  assert.equal(previewRes.meta.reason, 'charge_required');
+  assert.equal(previewRes.meta.streamDurationSec, 300);
+  assert.equal(previewRes.meta.expectedDurationSec, 1575);
+  assert.match(video.formatPreviewWarning(previewRes.meta, { hasFullSubtitle: true, context: 'extract' }), /充电专属.*前 5 分钟.*完整 B 站字幕/);
+
+  // 2. 显式 is_preview=1 同样识别为试看
+  const explicitRes = video.parsePlayurlResult(
+    {
+      is_preview: 1,
+      timelength: 300000,
+      dash: { duration: 300, audio: [{ id: 30216, bandwidth: 50000, baseUrl: 'https://up.bilivideo.com/p.m4s' }] },
+    },
+    info,
+    1575,
+  );
+  assert.equal(explicitRes.meta.isPreview, true);
+  assert.equal(explicitRes.meta.reason, 'charge_required');
+
+  // 3. 即使视频元数据是未登录时的旧快照（requiresCharge=true），只要实时 playurl 返回了完整 DASH 流，绝不误判为试看
+  const unlockedRes = video.parsePlayurlResult(
+    {
+      timelength: 1575000,
+      dash: {
+        duration: 1575,
+        audio: [{ id: 30280, bandwidth: 192000, baseUrl: 'https://up.bilivideo.com/full.m4s' }],
+        flac: { audio: { id: 30251, bandwidth: 900000, baseUrl: 'https://up.bilivideo.com/flac.m4s' } },
+      },
+    },
+    info,
+    1575,
+  );
+  assert.equal(unlockedRes.meta.isPreview, false);
+  assert.equal(unlockedRes.meta.reason, '');
+  assert.deepEqual(
+    unlockedRes.streams.map((s) => s.quality),
+    ['192K', 'Hi-Res 无损'],
+  );
+
+  // 4. 短视频（< 60s）不会因微小封装时长误差被误判为试看
+  const shortRes = video.parsePlayurlResult(
+    { durl: [{ length: 28000, size: 1024, url: 'https://up.bilivideo.com/short.mp4' }] },
+    { duration: 35 },
+    35,
+  );
+  assert.equal(shortRes.meta.isPreview, false);
 });

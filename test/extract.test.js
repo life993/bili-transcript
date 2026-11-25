@@ -286,3 +286,105 @@ test('音频主地址失败时换备用地址；取消操作会立即中断', as
     cleanup(aborted.tmp);
   }
 });
+
+test('充电专属试看视频：勾选忽略字幕时拦截残缺识别并提示改用完整字幕；显式允许时标注试看来源', async () => {
+  const chargeView = {
+    ...viewData,
+    bvid: 'BV1PCyZzNEbf',
+    duration: 1575,
+    pages: [{ page: 1, cid: 111, part: '全一集', duration: 1575 }],
+    is_upower_exclusive: true,
+    is_upower_play: false,
+    is_upower_preview: true,
+  };
+  const previewPlayurl = {
+    timelength: 1574166,
+    durl: [{ length: 300133, size: 11416470, url: 'https://up.bilivideo.com/preview.mp4', backup_url: [] }],
+  };
+
+  // 1. 默认未勾选忽略字幕：直接拿到完整字幕并保留充电专属权限元数据
+  const subCase = setup({ '/x/web-interface/view': chargeView, '/x/player/playurl': previewPlayurl });
+  try {
+    const res = await extractTranscript({ client: subCase.client, input: 'BV1PCyZzNEbf', paths: subCase.paths, deps: subCase.asr });
+    assert.equal(res.source, 'subtitle');
+    assert.equal(res.video.access.requiresCharge, true);
+    assert.equal(res.audioPreview, null);
+    assert.deepEqual(subCase.asr.log, []);
+  } finally {
+    cleanup(subCase.tmp);
+  }
+
+  // 2. 勾选忽略字幕且存在完整字幕：检测到 5 分钟试看流立即中断，提示改用完整字幕
+  const blockedWithSub = setup({ '/x/web-interface/view': chargeView, '/x/player/playurl': previewPlayurl });
+  try {
+    const err = await extractTranscript({
+      client: blockedWithSub.client,
+      input: 'BV1PCyZzNEbf',
+      paths: blockedWithSub.paths,
+      deps: blockedWithSub.asr,
+      forceWhisper: true,
+      whisperPath: '/w',
+      ffmpegPath: '/f',
+    }).catch((e) => e);
+    assert.ok(err instanceof ExtractError);
+    assert.equal(err.code, 'PREVIEW_AUDIO_ONLY');
+    const userErr = toUserError(err);
+    assert.equal(userErr.code, 'PREVIEW_AUDIO_ONLY');
+    assert.equal(userErr.previewInfo.hasFullSubtitle, true);
+    assert.equal(userErr.previewInfo.streamDurationSec, 300);
+    assert.equal(userErr.previewInfo.expectedDurationSec, 1575);
+    assert.match(userErr.message, /完整 B 站字幕/);
+    assert.ok(!blockedWithSub.asr.log.some((entry) => entry[0] === 'transcribe'), '拦截后不应执行语音转写');
+  } finally {
+    cleanup(blockedWithSub.tmp);
+  }
+
+  // 3. 无字幕且仅试看流：拦截并告知 hasFullSubtitle=false
+  const blockedNoSub = setup({
+    '/x/web-interface/view': chargeView,
+    '/x/v2/dm/view': NO_SUBTITLE,
+    '/x/player/v2': { subtitle: {} },
+    '/x/player/playurl': previewPlayurl,
+  });
+  try {
+    const err = await extractTranscript({
+      client: blockedNoSub.client,
+      input: 'BV1PCyZzNEbf',
+      paths: blockedNoSub.paths,
+      deps: blockedNoSub.asr,
+      whisperPath: '/w',
+      ffmpegPath: '/f',
+    }).catch((e) => e);
+    assert.ok(err instanceof ExtractError);
+    assert.equal(err.code, 'PREVIEW_AUDIO_ONLY');
+    assert.equal(toUserError(err).previewInfo.hasFullSubtitle, false);
+  } finally {
+    cleanup(blockedNoSub.tmp);
+  }
+
+  // 4. 显式 allowPreview=true：允许识别试看片段并在结果中清晰标注
+  const allowed = setup({
+    '/x/web-interface/view': chargeView,
+    '/x/v2/dm/view': NO_SUBTITLE,
+    '/x/player/v2': { subtitle: {} },
+    '/x/player/playurl': previewPlayurl,
+  });
+  try {
+    const res = await extractTranscript({
+      client: allowed.client,
+      input: 'BV1PCyZzNEbf',
+      paths: allowed.paths,
+      deps: allowed.asr,
+      allowPreview: true,
+      whisperPath: '/w',
+      ffmpegPath: '/f',
+    });
+    assert.equal(res.source, 'whisper');
+    assert.equal(res.audioPreview.isPreview, true);
+    assert.equal(res.audioPreview.streamDurationSec, 300);
+    assert.equal(res.audioPreview.expectedDurationSec, 1575);
+    assert.match(res.subtitleFallbackReason, /前 5 分钟试看片段.*26 分 15 秒/);
+  } finally {
+    cleanup(allowed.tmp);
+  }
+});

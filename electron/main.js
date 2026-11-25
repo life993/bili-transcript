@@ -20,7 +20,7 @@ const { buildTranscript } = require('./lib/transcript');
 const { CookieJar } = require('./lib/cookieJar');
 const { createClient } = require('./lib/client');
 const { HistoryStore } = require('./lib/history');
-const { extractFromInput, extractLocalMedia, toUserError } = require('./lib/extract');
+const { extractFromInput, extractLocalMedia, ExtractError, toUserError } = require('./lib/extract');
 const { isAllowedHost, isAbortError } = require('./lib/safeFetch');
 const { sanitizeFilename } = require('./lib/util');
 const { atomicWriteFile } = require('./lib/fsUtil');
@@ -81,7 +81,10 @@ function formatSourceTag(result) {
   if (result.source === 'douyin') return `抖音${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
   if (result.source === 'xiaohongshu') return `小红书${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
   if (result.source === 'xhs-note') return '小红书图文';
-  if (result.source === 'whisper') return `本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
+  if (result.source === 'whisper') {
+    const previewTag = result.audioPreview && result.audioPreview.isPreview ? ' · 试看片段' : '';
+    return `本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}${previewTag}`;
+  }
   const lan = result.subtitle && result.subtitle.lanDoc ? ` · ${result.subtitle.lanDoc}` : '';
   return `B 站字幕${lan}`;
 }
@@ -344,12 +347,14 @@ function createApp() {
     }
 
     const forceWhisper = payload.forceWhisper === true;
+    const allowPreview = payload.allowPreview === true;
     return extractFromInput({
       client,
       input: payload.input,
       page: Number.isInteger(payload.page) && payload.page > 0 ? payload.page : null,
       subtitleId: typeof payload.subtitleId === 'string' && payload.subtitleId ? payload.subtitleId : null,
       forceWhisper,
+      allowPreview,
       whisperEnabled: forceWhisper || settings.whisperEnabled,
       modelId: settings.model,
       language,
@@ -764,6 +769,7 @@ function createApp() {
           page: payload.page,
           subtitleId: payload.subtitleId,
           forceWhisper: payload.forceWhisper,
+          allowPreview: payload.allowPreview === true,
           language: payload.language,
           hotwords: payload.hotwords,
         },
@@ -958,46 +964,70 @@ function createApp() {
     const format = payload.format === 'm4a' ? 'm4a' : 'mp3';
     const startSec = Number.isFinite(Number(payload.startSec)) && Number(payload.startSec) > 0 ? Number(payload.startSec) : 0;
     const endSec = Number.isFinite(Number(payload.endSec)) && Number(payload.endSec) > startSec ? Number(payload.endSec) : 0;
+    const allowPreview = payload.allowPreview === true;
     const settings = store.loadSettings();
     const defaultDir = settings.exportDir && fs.existsSync(settings.exportDir) ? settings.exportDir : app.getPath('downloads');
-    const suggested = audioDownload.buildAudioFilename(resolvedResult, { startSec, endSec });
 
     if (!mainWindow) return { ok: false, canceled: true };
-    let targetPath = '';
-    let quickSaved = false;
-    if (settings.quickSave && !payload.forceDialog) {
-      await fsp.mkdir(defaultDir, { recursive: true });
-      targetPath = pickUniqueFilePath(defaultDir, suggested, format);
-      quickSaved = true;
-    } else {
-      audioDialogOpening = true;
-      try {
-        const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-          title: '保存原声音频',
-          defaultPath: path.join(defaultDir, `${suggested}.${format}`),
-          properties: ['createDirectory', 'showOverwriteConfirmation'],
-          filters: [
-            format === 'm4a'
-              ? { name: 'M4A 音频', extensions: ['m4a'] }
-              : { name: 'MP3 音频', extensions: ['mp3'] },
-          ],
-        });
-        if (canceled || !filePath) return { ok: false, canceled: true };
-        targetPath = filePath;
-        const chosenDir = path.dirname(filePath);
-        if (chosenDir && chosenDir !== settings.exportDir) store.saveSettings({ exportDir: chosenDir });
-      } finally {
-        audioDialogOpening = false;
-      }
-    }
 
     audioExtractAbort = new AbortController();
     try {
+      let prefetchedStreams = null;
+      let prefetchedStreamMeta = null;
+      if (cap.sourceType === 'bilibili') {
+        send('media:progress', { phase: 'resolve', percent: 5, format });
+        const v = resolvedResult.video || {};
+        const cid = Number((resolvedResult.page && resolvedResult.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
+        const inspected = await video.inspectAudioStreams(client, v, cid, {
+          signal: audioExtractAbort.signal,
+          pageDuration: cap.expectedDurationSec,
+        });
+        if (!inspected.streams.length) {
+          throw new ExtractError('NO_AUDIO', '没有获取到该视频的音频流，可能需要登录 B 站后再试。');
+        }
+        audioDownload.assertPreviewDownloadAllowed(inspected.meta, { allowPreview, startSec });
+        prefetchedStreams = inspected.streams;
+        prefetchedStreamMeta = inspected.meta;
+      }
+
+      const previewDurationSec = prefetchedStreamMeta && prefetchedStreamMeta.isPreview ? prefetchedStreamMeta.streamDurationSec : 0;
+      const suggested = audioDownload.buildAudioFilename(resolvedResult, { startSec, endSec, previewDurationSec });
+      let targetPath = '';
+      let quickSaved = false;
+      if (settings.quickSave && !payload.forceDialog) {
+        await fsp.mkdir(defaultDir, { recursive: true });
+        targetPath = pickUniqueFilePath(defaultDir, suggested, format);
+        quickSaved = true;
+      } else {
+        audioDialogOpening = true;
+        try {
+          const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+            title: previewDurationSec > 0 ? '保存试看音频' : '保存原声音频',
+            defaultPath: path.join(defaultDir, `${suggested}.${format}`),
+            properties: ['createDirectory', 'showOverwriteConfirmation'],
+            filters: [
+              format === 'm4a'
+                ? { name: 'M4A 音频', extensions: ['m4a'] }
+                : { name: 'MP3 音频', extensions: ['mp3'] },
+            ],
+          });
+          if (canceled || !filePath) return { ok: false, canceled: true };
+          targetPath = filePath;
+          const chosenDir = path.dirname(filePath);
+          if (chosenDir && chosenDir !== settings.exportDir) store.saveSettings({ exportDir: chosenDir });
+        } finally {
+          audioDialogOpening = false;
+        }
+      }
+
       const out = await audioDownload.downloadResultAudio({
         result: resolvedResult,
         format,
         startSec,
         endSec,
+        allowPreview,
+        prefetchedStreams,
+        prefetchedStreamMeta,
         outputPath: targetPath,
         client,
         paths,
@@ -1007,11 +1037,20 @@ function createApp() {
         signal: audioExtractAbort.signal,
         onProgress: (p) => send('media:progress', p),
       });
-      return { ok: true, filePath: out.outputPath, format: out.format, quickSaved };
+      return {
+        ok: true,
+        filePath: out.outputPath,
+        format: out.format,
+        quickSaved,
+        isPreview: Boolean(out.isPreview),
+        streamDurationSec: out.streamDurationSec || 0,
+        expectedDurationSec: out.expectedDurationSec || 0,
+      };
     } catch (err) {
       if (isAbortError(err)) return { ok: false, canceled: true };
       return { ok: false, error: toUserError(err) };
     } finally {
+      audioDialogOpening = false;
       audioExtractAbort = null;
     }
   });

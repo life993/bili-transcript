@@ -291,6 +291,7 @@
       </div>
       <div class="panel-actions">
         <button id="errorBackBtn" class="btn btn-ghost" hidden>返回文稿</button>
+        <button id="errorSecondaryBtn" class="btn btn-ghost" hidden></button>
         <button id="errorActionBtn" class="btn btn-ghost" hidden></button>
         <button id="retryBtn" class="btn btn-primary">重试</button>
       </div>
@@ -509,6 +510,10 @@
               <div class="audio-pop-head">
                 <strong>下载原声音频</strong>
                 <p id="audioSourceHint" class="muted small">按需拉取原声并保存至本地</p>
+              </div>
+              <div id="audioPreviewNotice" class="audio-preview-notice" hidden role="status">
+                <p id="audioPreviewNoticeText" class="audio-preview-notice-text"></p>
+                <div id="audioPreviewNoticeActions" class="audio-preview-notice-actions"></div>
               </div>
               <div class="audio-pop-section">
                 <span class="audio-pop-label">音频格式</span>

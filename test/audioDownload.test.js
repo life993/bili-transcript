@@ -79,6 +79,12 @@ test('buildAudioFilename：正确拼接多 P 标题与时间切片区间并过�
     localPath: '/tmp/CON.mp4',
   });
   assert.equal(name2, 'CON_');
+
+  const previewName = audioDownload.buildAudioFilename(
+    { video: { title: '充电专属节目', pages: [{ page: 1, part: 'P1' }] }, page: { page: 1, part: 'P1' } },
+    { previewDurationSec: 300 },
+  );
+  assert.equal(previewName, '充电专属节目（试看前5分钟）');
 });
 
 test('downloadResultAudio：B 站 M4A 走高音质优先 + preferCopy，且结束自动清理临时文件', async () => {
@@ -217,6 +223,117 @@ test('downloadResultAudio：抖音、小红书视频与本地文件均正常提�
         }),
       /不包含音频轨/,
     );
+    assert.deepEqual(fs.readdirSync(tmpDir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('downloadResultAudio：充电试看流默认拦截，支持切片越界校验、二次确认下载与预检流复用', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bili-audiodl-preview-'));
+  const tmpDir = path.join(dir, 'tmp');
+  const chargeResult = {
+    platform: 'bilibili',
+    source: 'subtitle',
+    video: {
+      bvid: 'BV1PCyZzNEbf',
+      aid: 1,
+      title: '充电视频',
+      duration: 1575,
+      pages: [{ page: 1, cid: 100, duration: 1575 }],
+      access: { isUpowerExclusive: true, isUpowerPlay: false, requiresCharge: true, isRestricted: true },
+    },
+    page: { page: 1, cid: 100, duration: 1575 },
+  };
+  const cap = audioDownload.getAudioDownloadCapability(chargeResult);
+  assert.equal(cap.isUpowerExclusive, true);
+  assert.equal(cap.requiresCharge, true);
+
+  const previewStreams = [{ bandwidth: 11416470, quality: '单流媒体', urls: ['https://cdn/preview.mp4'], isDurl: true }];
+  const previewMeta = {
+    isPreview: true,
+    reason: 'charge_required',
+    streamDurationSec: 300,
+    expectedDurationSec: 1575,
+    isUpowerExclusive: true,
+  };
+
+  let inspectCount = 0;
+  let downloadCount = 0;
+  const videoDeps = {
+    inspectAudioStreams: async () => {
+      inspectCount += 1;
+      return { streams: previewStreams, meta: previewMeta };
+    },
+    downloadAudio: async (_client, _streams, target) => {
+      downloadCount += 1;
+      fs.writeFileSync(target, 'preview-mp4');
+    },
+  };
+  const mediaToolsDeps = {
+    extractAudioFile: async ({ outputPath }) => {
+      fs.writeFileSync(outputPath, 'preview-mp3');
+      return { outputPath, durationSec: 300 };
+    },
+  };
+
+  try {
+    // 1. 默认 allowPreview=false：抛出 PREVIEW_AUDIO_ONLY 且不触发下载
+    const err1 = await audioDownload
+      .downloadResultAudio({
+        result: chargeResult,
+        format: 'mp3',
+        outputPath: path.join(dir, 'blocked.mp3'),
+        client: {},
+        paths: { tmpDir },
+        ffmpegPath: '/fake/ffmpeg',
+        deps: { video: videoDeps, mediaTools: mediaToolsDeps },
+      })
+      .catch((e) => e);
+    assert.equal(err1.code, 'PREVIEW_AUDIO_ONLY');
+    assert.equal(err1.extra.previewInfo.streamDurationSec, 300);
+    assert.equal(err1.extra.previewInfo.sliceOutOfRange, false);
+    assert.equal(downloadCount, 0);
+
+    // 2. 切片起始时间超出试看时长：即使 allowPreview=true 也拦截
+    const err2 = await audioDownload
+      .downloadResultAudio({
+        result: chargeResult,
+        format: 'mp3',
+        startSec: 400,
+        endSec: 500,
+        allowPreview: true,
+        outputPath: path.join(dir, 'slice.mp3'),
+        client: {},
+        paths: { tmpDir },
+        ffmpegPath: '/fake/ffmpeg',
+        deps: { video: videoDeps, mediaTools: mediaToolsDeps },
+      })
+      .catch((e) => e);
+    assert.equal(err2.code, 'PREVIEW_AUDIO_ONLY');
+    assert.equal(err2.extra.previewInfo.sliceOutOfRange, true);
+    assert.equal(downloadCount, 0);
+
+    // 3. 二次确认 allowPreview=true 并复用 prefetchedStreams：不重复 inspectAudioStreams
+    const inspectBefore = inspectCount;
+    const outPath = path.join(dir, 'ok-preview.mp3');
+    const res = await audioDownload.downloadResultAudio({
+      result: chargeResult,
+      format: 'mp3',
+      allowPreview: true,
+      prefetchedStreams: previewStreams,
+      prefetchedStreamMeta: previewMeta,
+      outputPath: outPath,
+      client: {},
+      paths: { tmpDir },
+      ffmpegPath: '/fake/ffmpeg',
+      deps: { video: videoDeps, mediaTools: mediaToolsDeps },
+    });
+    assert.equal(inspectCount, inspectBefore, '传入 prefetchedStreams 时不应重复请求 playurl');
+    assert.equal(downloadCount, 1);
+    assert.equal(res.isPreview, true);
+    assert.equal(res.streamDurationSec, 300);
+    assert.equal(fs.existsSync(outPath), true);
     assert.deepEqual(fs.readdirSync(tmpDir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

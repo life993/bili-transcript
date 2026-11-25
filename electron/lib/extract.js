@@ -9,14 +9,16 @@ const asr = require('./asr');
 const providers = require('./providers');
 const { buildTranscript } = require('./transcript');
 const { throwIfAborted } = require('./util');
+const { isAbortError } = require('./safeFetch');
 const { BiliError } = require('./client');
 
-/** 提取过程中的业务错误：code 供界面判断，message 是给用户看的中文说明。 */
+/** 提取过程中的业务错误：code 供界面判断，message 是给用户看的中文说明，extra 可携带结构化引导信息。 */
 class ExtractError extends Error {
-  constructor(code, message) {
+  constructor(code, message, extra = null) {
     super(message);
     this.name = 'ExtractError';
     this.code = code;
+    if (extra && typeof extra === 'object') this.extra = extra;
   }
 }
 
@@ -25,7 +27,8 @@ function toUserError(err) {
   if (!err) return { code: 'UNKNOWN', message: '发生未知错误。' };
   if (err.name === 'AbortError') return { code: 'ABORTED', message: '已取消。' };
   if (err instanceof ExtractError || err instanceof BiliError || err instanceof video.ParseError) {
-    return { code: String(err.code || err.name), message: err.userMessage || err.message };
+    const base = { code: String(err.code || err.name), message: err.userMessage || err.message };
+    return err.extra && typeof err.extra === 'object' ? { ...base, ...err.extra } : base;
   }
   if (err.code) return { code: String(err.code), message: err.userMessage || err.message || String(err) };
   return { code: 'UNKNOWN', message: err.message || String(err) };
@@ -54,6 +57,7 @@ async function extractTranscript(options) {
     input,
     whisperEnabled = true,
     forceWhisper = false,
+    allowPreview = false,
     subtitleId = null,
     modelId,
     language = 'zh',
@@ -120,6 +124,7 @@ async function extractTranscript(options) {
   let subtitle = null;
   let model = null;
   let subtitleFallbackReason = '';
+  let audioPreview = null;
   if (chosen) {
     emit('subtitle', 'progress', `下载字幕：${chosen.lanDoc}`);
     const downloaded = await video.downloadSubtitle(client, chosen.url, { signal });
@@ -182,9 +187,49 @@ async function extractTranscript(options) {
 
     // 5. 音频
     emit('audio', 'start', '获取音频');
-    const streams = await video.listAudioStreams(client, info, selected.cid, { signal });
+    const { streams, meta: streamMeta } = await video.inspectAudioStreams(client, info, selected.cid, {
+      signal,
+      pageDuration: selected.duration,
+    });
     if (!streams.length) {
       throw new ExtractError('NO_AUDIO', '没有拿到音频流。这个视频可能需要登录后才能播放，或者不是普通的视频稿件。');
+    }
+    if (streamMeta && streamMeta.isPreview) {
+      if (!allowPreview) {
+        let hasFullSubtitle = false;
+        if (forceWhisper) {
+          try {
+            const probeSub = await video.listSubtitles(client, info, selected.cid, {
+              signal,
+              includeWbi: typeof client.hasSigner === 'function' && client.hasSigner(),
+            });
+            hasFullSubtitle = Boolean(video.pickSubtitle(probeSub.subtitles, subtitleId));
+          } catch (err) {
+            if (isAbortError(err)) throw err;
+            hasFullSubtitle = false;
+          }
+        }
+        const previewInfo = {
+          reason: streamMeta.reason,
+          streamDurationSec: streamMeta.streamDurationSec,
+          expectedDurationSec: streamMeta.expectedDurationSec,
+          isUpowerExclusive: streamMeta.isUpowerExclusive,
+          hasFullSubtitle,
+          forceWhisper: Boolean(forceWhisper),
+        };
+        throw new ExtractError(
+          'PREVIEW_AUDIO_ONLY',
+          video.formatPreviewWarning(streamMeta, { hasFullSubtitle, context: 'extract' }),
+          { previewInfo },
+        );
+      }
+      audioPreview = {
+        isPreview: true,
+        reason: streamMeta.reason,
+        streamDurationSec: streamMeta.streamDurationSec,
+        expectedDurationSec: streamMeta.expectedDurationSec,
+      };
+      subtitleFallbackReason = video.formatPreviewWarning(streamMeta, { context: 'note' });
     }
     fs.mkdirSync(paths.tmpDir, { recursive: true });
     const audioPath = path.join(paths.tmpDir, `${info.bvid || info.aid}-${selected.cid}.m4s`);
@@ -249,6 +294,7 @@ async function extractTranscript(options) {
     subtitle,
     availableSubtitles: subtitles,
     subtitleFallbackReason,
+    audioPreview,
     model: model ? model.id : null,
     modelLabel: model ? `Whisper ${model.label}版` : null,
     transcript,

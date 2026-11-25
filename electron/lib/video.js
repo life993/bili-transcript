@@ -88,6 +88,14 @@ function normalizeVideo(data) {
     durationText: formatDuration(p.duration),
   }));
   const bvid = data.bvid || '';
+  const rights = data.rights && typeof data.rights === 'object' ? data.rights : {};
+  const isUpowerExclusive = Boolean(data.is_upower_exclusive);
+  const isUpowerPlay = Boolean(data.is_upower_play);
+  const isUpowerPreview = Boolean(data.is_upower_preview);
+  const isUgcPay = Boolean(rights.ugc_pay || rights.arc_pay || rights.pay);
+  const isUgcPayPreview = Boolean(rights.ugc_pay_preview);
+  const requiresCharge = Boolean(isUpowerExclusive && !isUpowerPlay);
+  const requiresPay = Boolean(isUgcPay && !rights.free_watch);
   return {
     bvid,
     aid: Number(data.aid) || 0,
@@ -103,6 +111,16 @@ function normalizeVideo(data) {
     desc: String(data.desc || ''),
     pages: pages.length ? pages : [],
     url: bvid ? `https://www.bilibili.com/video/${bvid}/` : `https://www.bilibili.com/av${data.aid}/`,
+    access: {
+      isUpowerExclusive,
+      isUpowerPlay,
+      isUpowerPreview,
+      isUgcPay,
+      isUgcPayPreview,
+      requiresCharge,
+      requiresPay,
+      isRestricted: requiresCharge || requiresPay,
+    },
   };
 }
 
@@ -224,35 +242,169 @@ const AUDIO_QUALITY = {
   30251: 'Hi-Res 无损',
 };
 
-/** 查询音频流，按码率从低到高排列（转写用最低码率即可，体积最小）。 */
-async function listAudioStreams(client, video, cid, { signal } = {}) {
-  const params = { cid, fnval: 16, fnver: 0, fourk: 1 };
-  if (video.bvid) params.bvid = video.bvid;
-  else params.aid = video.aid;
-  let data;
-  try {
-    data = await client.callApi('/x/player/playurl', { params, signal });
-  } catch (err) {
-    if (isAbortError(err) || !client.hasSigner()) throw err;
-    data = await client.callApi('/x/player/wbi/playurl', { params, signal, wbi: true });
+/**
+ * 解析 playurl 响应，提取音轨列表并结合实际流时长与试看标志判断是否为试看截断流。
+ * 注意：是否试看完全以本次 playurl 实时返回的数据为准，避免误杀后续登录已充电账号的实时拉流。
+ */
+function parsePlayurlResult(data, video = null, pageDuration = 0) {
+  const dash = data && data.dash && typeof data.dash === 'object' ? data.dash : null;
+  const rawDashAudios = [];
+  if (dash && Array.isArray(dash.audio)) rawDashAudios.push(...dash.audio);
+  if (dash && dash.dolby && Array.isArray(dash.dolby.audio)) rawDashAudios.push(...dash.dolby.audio);
+  if (dash && dash.flac && dash.flac.audio) {
+    if (Array.isArray(dash.flac.audio)) rawDashAudios.push(...dash.flac.audio);
+    else if (typeof dash.flac.audio === 'object') rawDashAudios.push(dash.flac.audio);
   }
-  const audio = (data && data.dash && Array.isArray(data.dash.audio) ? data.dash.audio : [])
-    .map((stream) => ({
-      bandwidth: Number(stream.bandwidth) || 0,
-      quality: AUDIO_QUALITY[stream.id] || `${stream.id || '未知'}`,
-      urls: [stream.baseUrl || stream.base_url, ...(stream.backupUrl || stream.backup_url || [])].filter(Boolean),
-    }))
-    .filter((stream) => stream.urls.length)
+
+  const seenUrls = new Set();
+  const dashDurationSec = Math.max(0, Math.round(Number(dash && dash.duration) || (Number(data && data.timelength) || 0) / 1000));
+  const audio = rawDashAudios
+    .map((stream) => {
+      if (!stream || typeof stream !== 'object') return null;
+      const urls = [stream.baseUrl || stream.base_url, ...(stream.backupUrl || stream.backup_url || [])].filter(Boolean);
+      if (!urls.length) return null;
+      const primaryKey = `${stream.id || ''}:${urls[0]}`;
+      if (seenUrls.has(primaryKey)) return null;
+      seenUrls.add(primaryKey);
+      return {
+        bandwidth: Number(stream.bandwidth) || 0,
+        quality: AUDIO_QUALITY[stream.id] || `${stream.id || '未知'}`,
+        urls,
+        durationSec: dashDurationSec,
+        isDurl: false,
+      };
+    })
+    .filter(Boolean)
     .sort((a, b) => a.bandwidth - b.bandwidth);
-  if (audio.length) return audio;
-  // 部分老视频没有 DASH 音轨，兜底使用单流 durl（ffmpeg 可直接抽取音轨）
-  return (data && Array.isArray(data.durl) ? data.durl : [])
+
+  const durlItems = data && Array.isArray(data.durl) ? data.durl : [];
+  const durlTotalMs = durlItems.reduce((sum, item) => sum + (Number(item && item.length) || 0), 0);
+  const durlDurationSec = Math.max(0, Math.round(durlTotalMs / 1000));
+  const durlStreams = durlItems
     .map((item) => ({
-      bandwidth: Number(item.size) || 0,
+      bandwidth: Number(item && item.size) || 0,
       quality: '单流媒体',
-      urls: [item.url, ...(item.backup_url || [])].filter(Boolean),
+      urls: item ? [item.url, ...(item.backup_url || [])].filter(Boolean) : [],
+      durationSec: Math.max(0, Math.round((Number(item && item.length) || 0) / 1000)),
+      isDurl: true,
     }))
     .filter((stream) => stream.urls.length);
+
+  const streams = audio.length ? audio : durlStreams;
+  const isDurl = !audio.length && durlStreams.length > 0;
+  const expectedDurationSec = Math.max(
+    0,
+    Math.round(Number(pageDuration) || Number(video && video.duration) || (Number(data && data.timelength) || 0) / 1000),
+  );
+  const streamDurationSec = streams.length ? (isDurl ? durlDurationSec : dashDurationSec) : 0;
+  const explicitPreview = Boolean(data && (data.is_preview === 1 || data.is_preview === true || data.is_preview === '1'));
+  const truncatedByDuration =
+    streams.length > 0 &&
+    expectedDurationSec >= 60 &&
+    streamDurationSec > 0 &&
+    streamDurationSec < expectedDurationSec * 0.85 &&
+    expectedDurationSec - streamDurationSec >= 20;
+  const isPreview = streams.length > 0 && (explicitPreview || truncatedByDuration);
+
+  const access = video && video.access && typeof video.access === 'object' ? video.access : {};
+  let reason = '';
+  if (isPreview) {
+    if (access.isUpowerExclusive) reason = 'charge_required';
+    else if (access.isUgcPay) reason = 'pay_required';
+    else reason = 'preview_only';
+  }
+
+  const meta = {
+    isPreview,
+    reason,
+    expectedDurationSec,
+    streamDurationSec,
+    isUpowerExclusive: Boolean(access.isUpowerExclusive),
+    isUpowerPlay: Boolean(access.isUpowerPlay),
+    isDurl,
+  };
+  streams.streamMeta = meta;
+  return { streams, meta };
+}
+
+/** 生成统一的充电/试看受限中文提示文案。 */
+function formatPreviewWarning(meta = {}, { hasFullSubtitle = false, context = 'extract', sliceOutOfRange = false } = {}) {
+  const reason = String(meta.reason || '');
+  const streamSec = Math.max(0, Math.round(Number(meta.streamDurationSec) || 0));
+  const expectedSec = Math.max(0, Math.round(Number(meta.expectedDurationSec) || 0));
+  const lead =
+    reason === 'charge_required'
+      ? '该视频为 UP 主充电专属内容，当前账号未登录或未开通对应档位充电'
+      : reason === 'pay_required'
+        ? '该视频为付费专属内容，当前账号无完整观看权限'
+        : '当前账号暂无该视频的完整播放权限';
+
+  const durationText =
+    streamSec > 0 && expectedSec > 0
+      ? `前 ${formatDuration(streamSec)}试看音频（完整时长 ${formatDuration(expectedSec)}）`
+      : streamSec > 0
+        ? `约 ${formatDuration(streamSec)}试看音频`
+        : '试看片段音频';
+
+  if (context === 'note') {
+    const scope =
+      streamSec > 0 && expectedSec > 0
+        ? `前 ${formatDuration(streamSec)}试看片段（原视频全长 ${formatDuration(expectedSec)}）`
+        : streamSec > 0
+          ? `约 ${formatDuration(streamSec)}试看片段`
+          : '试看片段';
+    return `当前文稿仅识别了${scope}。${lead}，扫码登录有权限账号后可提取完整内容。`;
+  }
+
+  if (context === 'download') {
+    if (sliceOutOfRange) {
+      return `${lead}，B 站仅下发${durationText}。所选截取起始时间已超出试看范围，请扫码登录已充电/有权限账号获取完整原声。`;
+    }
+    return `${lead}，B 站仅下发${durationText}。请扫码登录有权限账号获取完整原声，或确认仅下载试看片段。`;
+  }
+
+  if (hasFullSubtitle) {
+    return `${lead}，B 站仅下发${durationText}。检测到该视频存在完整 B 站字幕，建议改用完整字幕提取，或扫码登录有权限账号后再使用语音识别。`;
+  }
+  return `${lead}，B 站仅下发${durationText}，且没有可用字幕。请扫码登录有权限账号后重试，或选择仅识别试看片段。`;
+}
+
+/**
+ * 查询音频流并检测完整度（是否仅返回试看片段）。
+ * 优先使用现代 Web 端位掩码（fnval=4048）并附带视频页 Referer；启用了外部 WBI 签名器时遇错或试看会自动回退校验。
+ */
+async function inspectAudioStreams(client, video, cid, { signal, pageDuration = 0 } = {}) {
+  const params = { cid, qn: 80, fnval: 4048, fnver: 0, fourk: 1 };
+  if (video && video.bvid) params.bvid = video.bvid;
+  else if (video && video.aid) params.aid = video.aid;
+  const headers = video && video.bvid ? { Referer: `https://www.bilibili.com/video/${video.bvid}/` } : {};
+
+  let data;
+  try {
+    data = await client.callApi('/x/player/playurl', { params, headers, signal });
+  } catch (err) {
+    if (isAbortError(err) || typeof client.hasSigner !== 'function' || !client.hasSigner()) throw err;
+    data = await client.callApi('/x/player/wbi/playurl', { params, headers, signal, wbi: true });
+    return parsePlayurlResult(data, video, pageDuration);
+  }
+
+  const parsed = parsePlayurlResult(data, video, pageDuration);
+  if (parsed.meta.isPreview && typeof client.hasSigner === 'function' && client.hasSigner()) {
+    try {
+      const wbiData = await client.callApi('/x/player/wbi/playurl', { params, headers, signal, wbi: true });
+      const wbiParsed = parsePlayurlResult(wbiData, video, pageDuration);
+      if (wbiParsed.streams.length && !wbiParsed.meta.isPreview) return wbiParsed;
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+    }
+  }
+  return parsed;
+}
+
+/** 查询音频流，按码率从低到高排列（转写用最低码率即可，体积最小）。 */
+async function listAudioStreams(client, video, cid, options = {}) {
+  const { streams } = await inspectAudioStreams(client, video, cid, options);
+  return streams;
 }
 
 /** 下载音频流；主地址失败时依次尝试备用地址和更高码率的流。 */
@@ -282,6 +434,9 @@ module.exports = {
   listSubtitles,
   pickSubtitle,
   downloadSubtitle,
+  parsePlayurlResult,
+  formatPreviewWarning,
+  inspectAudioStreams,
   listAudioStreams,
   downloadAudio,
 };

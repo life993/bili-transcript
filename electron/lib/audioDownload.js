@@ -33,14 +33,20 @@ function getAudioDownloadCapability(result) {
   const platform = result.platform || (result.source === 'douyin' || result.source === 'xiaohongshu' ? result.source : 'bilibili');
   if (platform === 'bilibili') {
     const v = result.video || {};
+    const access = v.access && typeof v.access === 'object' ? v.access : {};
     const cid = Number((result.page && result.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
     const hasId = Boolean((v.bvid && String(v.bvid).trim()) || Number(v.aid) > 0);
+    const expectedDurationSec = Number((result.page && result.page.duration) || v.duration || 0);
     return {
       supported: hasId && cid > 0,
       sourceType: 'bilibili',
       label: 'B 站高音质音轨',
       hint: '优先拉取高码率原声轨（192K / 132K），M4A 优先无损直出',
       canCopyM4a: true,
+      isUpowerExclusive: Boolean(access.isUpowerExclusive),
+      requiresCharge: Boolean(access.requiresCharge),
+      requiresPay: Boolean(access.requiresPay),
+      expectedDurationSec,
     };
   }
   if (platform === 'douyin') {
@@ -96,8 +102,29 @@ function formatSliceTagSec(sec) {
   return `${String(m).padStart(2, '0')}m${String(s).padStart(2, '0')}s`;
 }
 
+/** 校验试看流是否允许继续下载；不允许或切片起始时间超出试看范围时抛出 PREVIEW_AUDIO_ONLY。 */
+function assertPreviewDownloadAllowed(streamMeta, { allowPreview = false, startSec = 0 } = {}) {
+  if (!streamMeta || !streamMeta.isPreview) return;
+  const safeStart = Number.isFinite(Number(startSec)) && Number(startSec) > 0 ? Number(startSec) : 0;
+  const sliceOutOfRange = Boolean(safeStart > 0 && streamMeta.streamDurationSec > 0 && safeStart >= streamMeta.streamDurationSec);
+  if (sliceOutOfRange || !allowPreview) {
+    const previewInfo = {
+      reason: streamMeta.reason,
+      streamDurationSec: streamMeta.streamDurationSec,
+      expectedDurationSec: streamMeta.expectedDurationSec,
+      isUpowerExclusive: Boolean(streamMeta.isUpowerExclusive),
+      sliceOutOfRange,
+    };
+    throw new ExtractError(
+      'PREVIEW_AUDIO_ONLY',
+      video.formatPreviewWarning(streamMeta, { context: 'download', sliceOutOfRange }),
+      { previewInfo },
+    );
+  }
+}
+
 /** 生成跨平台安全音频建议文件名（不含扩展名）。 */
-function buildAudioFilename(result, { startSec = 0, endSec = 0 } = {}) {
+function buildAudioFilename(result, { startSec = 0, endSec = 0, previewDurationSec = 0 } = {}) {
   const v = (result && result.video) || {};
   const page = (result && result.page) || {};
   const pageSuffix =
@@ -114,7 +141,9 @@ function buildAudioFilename(result, { startSec = 0, endSec = 0 } = {}) {
   if (safeStart > 0 && safeEnd > 0) sliceSuffix = ` (${formatSliceTagSec(safeStart)}-${formatSliceTagSec(safeEnd)})`;
   else if (safeStart > 0) sliceSuffix = ` (${formatSliceTagSec(safeStart)}起)`;
   else if (safeEnd > 0) sliceSuffix = ` (至${formatSliceTagSec(safeEnd)})`;
-  return sanitizeFilename(`${baseTitle || '提取音频'}${pageSuffix}${sliceSuffix}`, '提取音频');
+  const safePreviewSec = Number.isFinite(Number(previewDurationSec)) && Number(previewDurationSec) > 0 ? Math.round(Number(previewDurationSec)) : 0;
+  const previewSuffix = safePreviewSec > 0 && !sliceSuffix ? `（试看前${video.formatDuration(safePreviewSec).replace(/\s+/g, '')}）` : '';
+  return sanitizeFilename(`${baseTitle || '提取音频'}${pageSuffix}${previewSuffix}${sliceSuffix}`, '提取音频');
 }
 
 /**
@@ -129,6 +158,9 @@ async function downloadResultAudio({
   format = 'mp3',
   startSec = 0,
   endSec = 0,
+  allowPreview = false,
+  prefetchedStreams = null,
+  prefetchedStreamMeta = null,
   outputPath,
   client,
   paths,
@@ -192,16 +224,32 @@ async function downloadResultAudio({
     });
   };
 
+  let streamMeta = null;
   try {
     onProgress({ phase: 'resolve', percent: 5, format: ext });
     if (cap.sourceType === 'bilibili') {
       const v = result.video || {};
       const cid = Number((result.page && result.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
-      const rawStreams = await videoImpl.listAudioStreams(client, v, cid, { signal });
+      let rawStreams;
+      if (Array.isArray(prefetchedStreams)) {
+        rawStreams = prefetchedStreams;
+        streamMeta = prefetchedStreamMeta || prefetchedStreams.streamMeta || null;
+      } else if (deps.video && typeof deps.video.listAudioStreams === 'function' && typeof deps.video.inspectAudioStreams !== 'function') {
+        rawStreams = await videoImpl.listAudioStreams(client, v, cid, { signal });
+        streamMeta = (rawStreams && rawStreams.streamMeta) || null;
+      } else {
+        const inspected = await videoImpl.inspectAudioStreams(client, v, cid, {
+          signal,
+          pageDuration: cap.expectedDurationSec,
+        });
+        rawStreams = inspected.streams;
+        streamMeta = inspected.meta;
+      }
       const streams = pickDownloadStreams(rawStreams);
       if (!streams.length) {
         throw new ExtractError('NO_AUDIO', '没有获取到该视频的音频流，可能需要登录 B 站后再试。');
       }
+      assertPreviewDownloadAllowed(streamMeta, { allowPreview, startSec: safeStart });
       await videoImpl.downloadAudio(client, streams, tmpMediaPath, { signal, onProgress: reportDownload });
     } else if (cap.sourceType === 'douyin') {
       const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
@@ -247,7 +295,14 @@ async function downloadResultAudio({
       },
     });
     onProgress({ phase: 'done', percent: 100, format: ext });
-    return { outputPath: out.outputPath, durationSec: out.durationSec, format: ext };
+    return {
+      outputPath: out.outputPath,
+      durationSec: out.durationSec,
+      format: ext,
+      isPreview: Boolean(streamMeta && streamMeta.isPreview),
+      streamDurationSec: streamMeta ? streamMeta.streamDurationSec : 0,
+      expectedDurationSec: streamMeta ? streamMeta.expectedDurationSec : 0,
+    };
   } finally {
     await fsp.rm(tmpMediaPath, { force: true }).catch(() => {});
   }
@@ -256,6 +311,7 @@ async function downloadResultAudio({
 module.exports = {
   getAudioDownloadCapability,
   pickDownloadStreams,
+  assertPreviewDownloadAllowed,
   buildAudioFilename,
   downloadResultAudio,
 };

@@ -30,7 +30,15 @@ function describeSource(result) {
   }
   if (result.source === 'whisper') {
     const modelName = result.modelLabel ? `（${result.modelLabel}）` : '';
-    return `本地语音识别 Whisper${modelName}，个别字词可能有误`;
+    const preview = result.audioPreview && result.audioPreview.isPreview ? result.audioPreview : null;
+    const previewSuffix = preview
+      ? `（仅试看片段${
+          preview.streamDurationSec > 0
+            ? `，约 ${formatDuration(preview.streamDurationSec)}${preview.expectedDurationSec > 0 ? ` / 原片 ${formatDuration(preview.expectedDurationSec)}` : ''}`
+            : ''
+        }）`
+      : '';
+    return `本地语音识别 Whisper${modelName}${previewSuffix}，个别字词可能有误`;
   }
   const lan = result.subtitle && result.subtitle.lanDoc ? result.subtitle.lanDoc : '字幕';
   return result.subtitle && result.subtitle.isAi

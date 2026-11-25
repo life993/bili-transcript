@@ -132,6 +132,14 @@ test('多 P 视频的标题带分 P 名、使用分 P 时长与链接；支持�
 
   const whisper = { ...result, source: 'whisper', subtitle: null, model: 'small-q5_1', modelLabel: 'Whisper 快速版' };
   assert.equal(exporter.describeSource(whisper), '本地语音识别 Whisper（Whisper 快速版），个别字词可能有误');
+  const previewWhisper = {
+    ...whisper,
+    audioPreview: { isPreview: true, streamDurationSec: 300, expectedDurationSec: 1575 },
+  };
+  assert.equal(
+    exporter.describeSource(previewWhisper),
+    '本地语音识别 Whisper（Whisper 快速版）（仅试看片段，约 5 分钟 / 原片 26 分 15 秒），个别字词可能有误',
+  );
   assert.equal(exporter.describeSource({ ...result, subtitle: { lanDoc: '中文', isAi: false } }), 'B 站字幕（中文）');
 });
 

@@ -140,6 +140,7 @@
     errorTitle: $('#errorTitle'),
     errorMessage: $('#errorMessage'),
     errorBackBtn: $('#errorBackBtn'),
+    errorSecondaryBtn: $('#errorSecondaryBtn'),
     retryBtn: $('#retryBtn'),
     errorActionBtn: $('#errorActionBtn'),
     pageCount: $('#pageCount'),
@@ -220,6 +221,9 @@
     audioDownloadBtn: $('#audioDownloadBtn'),
     audioDownloadPopover: $('#audioDownloadPopover'),
     audioSourceHint: $('#audioSourceHint'),
+    audioPreviewNotice: $('#audioPreviewNotice'),
+    audioPreviewNoticeText: $('#audioPreviewNoticeText'),
+    audioPreviewNoticeActions: $('#audioPreviewNoticeActions'),
     audioM4aTag: $('#audioM4aTag'),
     audioFormatHint: $('#audioFormatHint'),
     audioFormatButtons: $$('[data-audio-format]'),
@@ -854,13 +858,35 @@
     }
   }
 
+  function formatSecBrief(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h > 0) return `${h} 小时 ${m} 分 ${s} 秒`;
+    if (m > 0) return s > 0 ? `${m} 分 ${s} 秒` : `${m} 分钟`;
+    return `${s} 秒`;
+  }
+
   function showError(error, { retry = true } = {}) {
     const code = String((error && error.code) || '');
+    el.errorTitle.textContent = code === 'PREVIEW_AUDIO_ONLY' ? '仅获取到试看音频' : '没能完成提取';
     el.errorMessage.textContent = (error && error.message) || '发生了未知错误。';
     el.retryBtn.hidden = !retry || !state.lastRequest;
     el.errorBackBtn.hidden = !state.result;
     let action = null;
-    if (code === 'NO_SUBTITLE') action = { label: '打开设置', run: () => openSettings('general') };
+    let secondary = null;
+    if (code === 'PREVIEW_AUDIO_ONLY') {
+      const previewInfo = (error && error.previewInfo) || {};
+      const targetPage = state.lastRequest ? state.lastRequest.page : null;
+      if (previewInfo.hasFullSubtitle) {
+        action = { label: '改用完整字幕提取', run: () => start(targetPage, { forceWhisperOverride: false }) };
+        secondary = { label: '扫码登录 B 站', run: openLogin };
+      } else {
+        action = { label: '扫码登录 B 站', run: openLogin };
+        secondary = { label: '仅识别试看片段', run: () => start(targetPage, { allowPreview: true }) };
+      }
+    } else if (code === 'NO_SUBTITLE') action = { label: '打开设置', run: () => openSettings('general') };
     else if (code === '-101' || code === '-403' || code === '-352' || code === 'NO_AUDIO') action = { label: '扫码登录 B 站', run: openLogin };
     else if (code === 'DOUYIN_AUTH_REQUIRED') action = { label: '抖音网页登录', run: () => triggerPlatformLogin('douyin') };
     else if (code === 'XHS_AUTH_REQUIRED') action = { label: '小红书网页登录', run: () => triggerPlatformLogin('xiaohongshu') };
@@ -868,6 +894,11 @@
     el.errorActionBtn.hidden = !action;
     el.errorActionBtn.textContent = action ? action.label : '';
     el.errorActionBtn.onclick = action ? action.run : null;
+    if (el.errorSecondaryBtn) {
+      el.errorSecondaryBtn.hidden = !secondary;
+      el.errorSecondaryBtn.textContent = secondary ? secondary.label : '';
+      el.errorSecondaryBtn.onclick = secondary ? secondary.run : null;
+    }
     setView('errorView');
   }
 
@@ -948,7 +979,7 @@
     }
   }
 
-  async function start(page = null) {
+  async function start(page = null, options = {}) {
     syncClearButton();
     const raw = el.input.value.trim();
     if (!raw) {
@@ -965,12 +996,15 @@
     }
 
     flushDraftSave();
+    const forceWhisper = typeof options.forceWhisperOverride === 'boolean' ? options.forceWhisperOverride : el.forceWhisper.checked;
+    const allowPreview = options.allowPreview === true;
     state.lastRequest = { kind: 'video', input: raw, page };
     prepareStatusView('正在识别链接');
     const reply = await api.extract({
       input: raw,
       page,
-      forceWhisper: el.forceWhisper.checked,
+      forceWhisper,
+      allowPreview,
       language: state.settings.language,
       hotwords: state.settings.hotwords,
     });
@@ -1313,6 +1347,48 @@
     }
   }
 
+  function renderAudioPreviewNotice(notice) {
+    if (!el.audioPreviewNotice || !el.audioPreviewNoticeText || !el.audioPreviewNoticeActions) return;
+    if (!notice || !notice.text) {
+      el.audioPreviewNotice.hidden = true;
+      el.audioPreviewNoticeText.textContent = '';
+      el.audioPreviewNoticeActions.replaceChildren();
+      return;
+    }
+    el.audioPreviewNoticeText.textContent = notice.text;
+    const frag = document.createDocumentFragment();
+    for (const item of notice.actions || []) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `audio-preview-notice-btn${item.primary ? ' is-primary' : ''}`;
+      btn.textContent = item.label;
+      btn.addEventListener('click', item.run);
+      frag.append(btn);
+    }
+    el.audioPreviewNoticeActions.replaceChildren(frag);
+    el.audioPreviewNotice.hidden = false;
+  }
+
+  function buildStaticAudioAccessNotice(result) {
+    if (!result || typeof result !== 'object') return null;
+    const platform = result.platform || (result.source === 'douyin' || result.source === 'xiaohongshu' ? result.source : 'bilibili');
+    if (platform !== 'bilibili') return null;
+    const access = result.video && result.video.access && typeof result.video.access === 'object' ? result.video.access : null;
+    if (!access || (!access.requiresCharge && !access.requiresPay)) return null;
+    const kind = access.isUpowerExclusive ? 'UP 主充电专属' : '付费专属';
+    const loggedIn = Boolean(state.user && state.user.isLogin);
+    if (loggedIn) {
+      return {
+        text: `该视频为${kind}内容，下载时将使用当前已登录 B 站账号拉取音轨；若账号未开通权限，B 站仅下发试看片段。`,
+        actions: [],
+      };
+    }
+    return {
+      text: `该视频为${kind}内容，未登录或未充电时 B 站仅下发前几分钟试看音频。`,
+      actions: [{ label: '扫码登录 B 站', primary: true, run: openLogin }],
+    };
+  }
+
   function syncAudioDownloadUi(result) {
     audioDownloadMeta = describeAudioSource(result);
     const show = Boolean(audioDownloadMeta.supported);
@@ -1320,6 +1396,7 @@
     if (el.audioDownloadWrap) el.audioDownloadWrap.hidden = !show;
     if (el.audioSourceHint) el.audioSourceHint.textContent = audioDownloadMeta.hint || '按需拉取原声并保存至本地';
     if (el.audioM4aTag) el.audioM4aTag.textContent = audioDownloadMeta.m4aTag || '更小更保真';
+    renderAudioPreviewNotice(show ? buildStaticAudioAccessNotice(result) : null);
     if (el.audioSliceStart) el.audioSliceStart.value = '';
     if (el.audioSliceEnd) el.audioSliceEnd.value = '';
     selectAudioFormat(selectedAudioFormat);
@@ -1347,7 +1424,7 @@
     if (el.audioProgressFill) el.audioProgressFill.style.width = `${pct}%`;
   }
 
-  async function startResultAudioDownload() {
+  async function startResultAudioDownload({ allowPreview = false } = {}) {
     if (audioDownloading || !state.result) return;
     const rawStart = el.audioSliceStart ? el.audioSliceStart.value.trim() : '';
     const rawEnd = el.audioSliceEnd ? el.audioSliceEnd.value.trim() : '';
@@ -1371,11 +1448,30 @@
         format: selectedAudioFormat,
         startSec,
         endSec,
+        allowPreview,
       });
       if (reply.ok) {
-        toast(`原声音频已保存：${reply.filePath}`, { label: '在文件夹中显示', run: () => api.showInFolder(reply.filePath) });
+        renderAudioPreviewNotice(buildStaticAudioAccessNotice(state.result));
+        const msg = reply.isPreview
+          ? `试看片段音频已保存${reply.streamDurationSec > 0 ? `（约 ${formatSecBrief(reply.streamDurationSec)}）` : ''}：${reply.filePath}`
+          : `原声音频已保存：${reply.filePath}`;
+        toast(msg, { label: '在文件夹中显示', run: () => api.showInFolder(reply.filePath) });
       } else if (reply.canceled) {
         toast('已取消音频下载');
+      } else if (reply.error && reply.error.code === 'PREVIEW_AUDIO_ONLY') {
+        const info = reply.error.previewInfo || {};
+        const actions = [{ label: '扫码登录 B 站', primary: true, run: openLogin }];
+        if (!info.sliceOutOfRange) {
+          const durTag = info.streamDurationSec > 0 ? `前 ${formatSecBrief(info.streamDurationSec)} ` : '';
+          actions.push({
+            label: `仅下载${durTag}试看音频`,
+            primary: false,
+            run: () => startResultAudioDownload({ allowPreview: true }),
+          });
+        }
+        renderAudioPreviewNotice({ text: reply.error.message, actions });
+        if (el.audioDownloadPopover) el.audioDownloadPopover.hidden = false;
+        if (el.audioDownloadBtn) el.audioDownloadBtn.setAttribute('aria-expanded', 'true');
       } else {
         toast(reply.error ? reply.error.message : '音频下载失败', null, { isError: true });
       }
@@ -1648,6 +1744,7 @@
     state.user = user || null;
     renderAccountCards();
     syncAccountsIndicator();
+    if (state.result) renderAudioPreviewNotice(buildStaticAudioAccessNotice(state.result));
   }
 
   function setLoginStatus(text, isError = false) {
@@ -2688,6 +2785,7 @@
     el.errorMessage.textContent = `界面出了点问题（${where}）：${message}`;
     el.retryBtn.hidden = true;
     el.errorActionBtn.hidden = true;
+    if (el.errorSecondaryBtn) el.errorSecondaryBtn.hidden = true;
     el.errorBackBtn.hidden = !state.result;
     setView('errorView');
   }
@@ -2741,6 +2839,7 @@
     el.errorMessage.textContent = `界面启动失败：${err && err.message ? err.message : err}`;
     el.retryBtn.hidden = true;
     el.errorActionBtn.hidden = true;
+    if (el.errorSecondaryBtn) el.errorSecondaryBtn.hidden = true;
     setView('errorView');
   });
 })();

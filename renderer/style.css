@@ -1920,6 +1920,56 @@ body.is-result.is-ai-open .shell {
   line-height: 1.45;
 }
 
+.audio-preview-notice {
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: var(--radius-sm);
+}
+
+.audio-preview-notice-text {
+  margin: 0;
+}
+
+.audio-preview-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.audio-preview-notice-actions:empty {
+  display: none;
+}
+
+.audio-preview-notice-btn {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--warn);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.audio-preview-notice-btn:hover {
+  background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+}
+
+.audio-preview-notice-btn.is-primary {
+  color: #fff;
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.audio-preview-notice-btn.is-primary:hover {
+  filter: brightness(1.06);
+}
+
 .audio-pop-section {
   margin-top: 12px;
   padding-top: 12px;

@@ -27,7 +27,7 @@ const { formatDuration } = require('../electron/lib/video');
 const HELP = `B站文稿助手 · 命令行
 
 用法：
-  cli extract <链接或BV号> [--page N] [--out 目录] [--no-whisper] [--force-whisper] [--model 模型]
+  cli extract <链接或BV号> [--page N] [--out 目录] [--no-whisper] [--force-whisper] [--allow-preview] [--model 模型]
   cli login [--png 图片路径]      扫码登录（默认在终端里打印二维码）
   cli logout                      退出登录
   cli whoami                      查看当前登录状态
@@ -92,6 +92,7 @@ async function cmdExtract({ positional, flags }) {
     page: flags.page ? Number(flags.page) : null,
     whisperEnabled: flags['no-whisper'] ? false : settings.whisperEnabled,
     forceWhisper: Boolean(flags['force-whisper']),
+    allowPreview: Boolean(flags['allow-preview']),
     modelId: flags.model || settings.model,
     paths,
     whisperPath: store.getWhisperPath(),
@@ -195,6 +196,11 @@ async function cmdDoctor({ positional }) {
   const info = await video.fetchVideo(client, parsed);
   const selected = video.selectPage(info, parsed.page);
   console.log(`视频：《${info.title}》 UP：${info.owner.name} 时长：${formatDuration(info.duration)} 分 P：${info.pages.length}`);
+  if (info.access && info.access.isUpowerExclusive) {
+    console.log(`权限：充电专属视频（${info.access.isUpowerPlay ? '当前账号已解锁完整播放' : '当前未登录或未充电，仅可试看'}）`);
+  } else if (info.access && info.access.isUgcPay) {
+    console.log(`权限：付费视频（${info.access.requiresPay ? '当前无完整观看权限' : '当前账号可完整观看'}）`);
+  }
   console.log(`处理分 P：P${selected.page} ${selected.part}（cid ${selected.cid}）`);
 
   const { subtitles, attempts } = await video.listSubtitles(client, info, selected.cid, { includeWbi: client.hasSigner() });
@@ -207,9 +213,12 @@ async function cmdDoctor({ positional }) {
   if (!subtitles.length) console.log('  没有可用字幕');
 
   try {
-    const streams = await video.listAudioStreams(client, info, selected.cid);
-    console.log(`音频流：${streams.length} 条`);
+    const { streams, meta } = await video.inspectAudioStreams(client, info, selected.cid, { pageDuration: selected.duration });
+    console.log(`音频流：${streams.length} 条${meta && meta.isPreview ? `（仅试看片段：约 ${formatDuration(meta.streamDurationSec)} / 全长 ${formatDuration(meta.expectedDurationSec)}）` : '（完整）'}`);
     streams.forEach((stream) => console.log(`  ${stream.quality}  ${Math.round(stream.bandwidth / 1000)} kbps  ${stream.urls.length} 个地址`));
+    if (meta && meta.isPreview) {
+      console.log(`  提示：${video.formatPreviewWarning(meta, { hasFullSubtitle: subtitles.length > 0, context: 'extract' })}`);
+    }
   } catch (err) {
     console.log(`音频流获取失败：${err.message}`);
   }
