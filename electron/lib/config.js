@@ -41,10 +41,29 @@ const ALLOWED_HOST_SUFFIXES = Object.freeze([
   'xhslink.cn',
   'xhscdn.com',
   'xhscdn.net',
+  // 快手主站、短链与媒体 CDN
+  'kuaishou.com',
+  'chenzhongtech.com',
+  'gifshow.com',
+  'kuaishouzt.com',
+  'yximgs.com',
+  'kwimgs.com',
+  'kspkg.com',
+  // 微信公众号、视频号创作者助手与公开媒体 CDN
+  'mp.weixin.qq.com',
+  'res.wx.qq.com',
+  'channels.weixin.qq.com',
+  'finder.video.qq.com',
+  'mpvideo.qpic.cn',
+  'mmbiz.qpic.cn',
+  'wx.qlogo.cn',
+  'v.qq.com',
   // Whisper 模型下载：官方源 + 国内镜像
   'huggingface.co',
   'hf.co',
   'hf-mirror.com',
+  // 应用版本更新只读检查（GitHub Releases API）
+  'api.github.com',
 ]);
 
 // 允许访问的端口。4483 是 B 站 mcdn 备用线路使用的端口。

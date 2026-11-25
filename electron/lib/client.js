@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const { safeFetch, safeDownload, isAbortError } = require('./safeFetch');
 const { API_BASE, PASSPORT_BASE, WWW_REFERER, API_MIN_INTERVAL_MS, API_BACKOFF_MAX_MS, NAV_TTL_MS } = require('./config');
 const { sleep: abortableSleep, throwIfAborted } = require('./util');
@@ -182,20 +183,33 @@ function createClient({
     return { isLogin: Boolean(nav.isLogin), uname: nav.uname || '', face: nav.face || '', mid: nav.mid || 0 };
   }
 
+  function generateBiliUuid() {
+    const seg = (len) => crypto.randomBytes(Math.ceil(len / 2)).toString('hex').slice(0, len).toUpperCase();
+    const ts = String(now() % 100000).padStart(5, '0');
+    return `${seg(8)}-${seg(4)}-${seg(4)}-${seg(4)}-${seg(12)}${ts}infoc`;
+  }
+
   /**
-   * 预热：匿名状态下先取一对 buvid Cookie。B 站对没有 buvid 的请求更容易判定为爬虫。
+   * 预热：匿名状态下先取一对 buvid Cookie 并补齐 _uuid。B 站对缺少完整浏览器指纹的请求更容易触发 412。
    * 失败不影响主流程。
    */
   async function preheat(signal) {
     if (state.preheated) return;
     state.preheated = true;
-    if (jar.get('buvid3', 'bilibili.com')) return;
+    const expireAt = now() + 365 * 24 * 3600 * 1000;
+    if (!jar.get('_uuid', 'bilibili.com')) {
+      jar.set('_uuid', generateBiliUuid(), { domain: '.bilibili.com', expires: expireAt });
+    }
+    if (jar.get('buvid3', 'bilibili.com')) {
+      jar.save();
+      return;
+    }
     try {
       const data = await callApi('/x/frontend/finger/spi', { signal });
       if (data && data.b_3 && data.b_4) {
-        jar.set('buvid3', data.b_3, { domain: '.bilibili.com', expires: now() + 365 * 24 * 3600 * 1000 });
-        jar.set('buvid4', data.b_4, { domain: '.bilibili.com', expires: now() + 365 * 24 * 3600 * 1000 });
-        jar.set('b_nut', String(Math.floor(now() / 1000)), { domain: '.bilibili.com', expires: now() + 365 * 24 * 3600 * 1000 });
+        jar.set('buvid3', data.b_3, { domain: '.bilibili.com', expires: expireAt });
+        jar.set('buvid4', data.b_4, { domain: '.bilibili.com', expires: expireAt });
+        jar.set('b_nut', String(Math.floor(now() / 1000)), { domain: '.bilibili.com', expires: expireAt });
         jar.save();
       }
     } catch (err) {

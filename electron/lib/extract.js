@@ -83,6 +83,14 @@ async function extractTranscript(options) {
     emit('parse', 'progress', '展开短链接');
     parsed = await video.resolveInput(client, parsed, { signal });
   }
+  if (parsed.kind === 'collection') {
+    const labelMap = { fav: 'B 站收藏夹', season: 'UP 主合集', watchlater: '稍后再看' };
+    emit('parse', 'done', labelMap[parsed.collectionType] || 'B 站视频列表');
+    emit('video', 'start', '读取合集/列表视频');
+    const collection = await video.fetchCollection(client, parsed, { signal });
+    emit('video', 'done', `${collection.title}（共 ${collection.count} 个视频）`);
+    return { needsCollectionChoice: true, collection };
+  }
   emit('parse', 'done', parsed.kind === 'bvid' ? parsed.bvid : `av${parsed.aid}`);
 
   // 2. 视频信息
@@ -106,6 +114,7 @@ async function extractTranscript(options) {
 
   // 3. 字幕
   let subtitles = [];
+  let chapters = [];
   let attempts = [];
   let subtitleAllFailed = false;
   let subtitleLastErrorCode = '';
@@ -113,10 +122,14 @@ async function extractTranscript(options) {
     emit('subtitle', 'start', '查找字幕');
     ({
       subtitles,
+      chapters = [],
       attempts,
       allFailed: subtitleAllFailed = false,
       lastErrorCode: subtitleLastErrorCode = '',
     } = await video.listSubtitles(client, info, selected.cid, { signal, includeWbi: client.hasSigner() }));
+  }
+  if (!chapters.length && selected.cid && typeof video.fetchVideoChapters === 'function') {
+    chapters = await video.fetchVideoChapters(client, info, selected.cid, { signal });
   }
   const chosen = forceWhisper ? null : video.pickSubtitle(subtitles, subtitleId);
   let cues = null;
@@ -277,13 +290,17 @@ async function extractTranscript(options) {
     );
   }
 
-  // 7. 整理
+  // 7. 整理（支持 B 站官方 view_points 章节自动小标题）
   emit('format', 'start', '整理文稿');
-  const transcript = buildTranscript(cues);
+  const transcript = buildTranscript(cues, { chapters });
   if (!transcript.sentences.length) {
     throw new ExtractError('EMPTY', '没有从音频或字幕里得到任何文字内容。这个视频可能没有人声，或者语音识别没有识别出来。');
   }
-  emit('format', 'done', `共 ${transcript.stats.chars} 字，${transcript.stats.paragraphCount} 段`);
+  emit(
+    'format',
+    'done',
+    `共 ${transcript.stats.chars} 字，${transcript.stats.paragraphCount} 段${chapters.length >= 2 ? ` · ${chapters.length} 个章节` : ''}`,
+  );
   throwIfAborted(signal);
 
   return {
@@ -293,6 +310,7 @@ async function extractTranscript(options) {
     source,
     subtitle,
     availableSubtitles: subtitles,
+    chapters,
     subtitleFallbackReason,
     audioPreview,
     model: model ? model.id : null,
@@ -417,13 +435,16 @@ async function recognizeDownloadedPlatformMedia({
   };
 }
 
-/** 统一多平台链接提取入口：自动分流 B 站 / 抖音 / 小红书。 */
+/** 统一多平台链接提取入口：自动分流 B 站 / 抖音 / 小红书 / 快手 / 微信生态。 */
 async function extractFromInput(options) {
   const platform = providers.detectPlatform(options.input);
   if (platform === 'bilibili') return extractTranscript(options);
 
   const {
     input,
+    whisperEnabled = true,
+    forceWhisper = false,
+    subtitleId = null,
     modelId,
     language = 'zh',
     hotwords = '',
@@ -442,7 +463,13 @@ async function extractFromInput(options) {
   const asrImpl = { ...asr, ...deps.asr };
   const emit = (phase, state, message, extra = {}) => onEvent({ phase, state, message, ...extra });
 
-  emit('parse', 'start', platform === 'douyin' ? '识别抖音链接' : '识别小红书链接');
+  const platformNames = {
+    douyin: '抖音',
+    xiaohongshu: '小红书',
+    kuaishou: '快手',
+    weixin: '微信',
+  };
+  emit('parse', 'start', `识别${platformNames[platform] || '视频'}链接`);
   const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar(platform) : null;
   const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie(platform) : '';
 
@@ -459,6 +486,111 @@ async function extractFromInput(options) {
       meta,
       downloadMedia: (target, onProgress) =>
         providers.douyin.downloadDouyinMedia(meta.videoUrls, target, { cookieJar, cookieHeader, signal, onProgress }),
+      modelId,
+      language,
+      hotwords,
+      mirrorFirst,
+      ensureModelImpl,
+      paths,
+      whisperPath,
+      ffmpegPath,
+      signal,
+      emit,
+      asrImpl,
+    });
+  }
+
+  if (platform === 'kuaishou') {
+    const meta = await providers.kuaishou.fetchKuaishouVideo(input, {
+      cookieJar,
+      cookieHeader,
+      fallbackSniff,
+      signal,
+      onEvent: emit,
+    });
+    return recognizeDownloadedPlatformMedia({
+      platform: 'kuaishou',
+      meta,
+      downloadMedia: (target, onProgress) =>
+        providers.kuaishou.downloadKuaishouMedia(meta.videoUrls, target, { cookieJar, cookieHeader, signal, onProgress }),
+      modelId,
+      language,
+      hotwords,
+      mirrorFirst,
+      ensureModelImpl,
+      paths,
+      whisperPath,
+      ffmpegPath,
+      signal,
+      emit,
+      asrImpl,
+    });
+  }
+
+  if (platform === 'weixin') {
+    const meta = await providers.weixin.fetchWeixinContent(input, {
+      cookieJar,
+      cookieHeader,
+      fallbackSniff,
+      signal,
+      onEvent: emit,
+    });
+    if (meta.isArticleOnly || (!meta.videoUrls.length && !meta.audioUrls.length)) {
+      const paragraphs = Array.isArray(meta.paragraphs) && meta.paragraphs.length ? meta.paragraphs : [meta.title, meta.desc].filter(Boolean);
+      const plainText = paragraphs.join('\n\n').trim();
+      if (!plainText) throw new ExtractError('EMPTY', '这条公众号文章没有可提取的文字内容。');
+      emit('format', 'start', '整理公众号文章');
+      const sentences = paragraphs.map((text) => ({ start: 0, end: 0, text }));
+      const transcript = {
+        sentences,
+        paragraphs,
+        plainText,
+        timestamped: plainText,
+        srt: '',
+        stats: {
+          mode: 'note',
+          cueCount: sentences.length,
+          sentenceCount: sentences.length,
+          paragraphCount: paragraphs.length,
+          chars: plainText.replace(/\s/g, '').length,
+          duration: 0,
+        },
+      };
+      emit('format', 'done', `公众号文章共 ${transcript.stats.chars} 字`);
+      return {
+        platform: 'weixin',
+        video: {
+          bvid: '',
+          aid: 0,
+          title: meta.title,
+          owner: { name: meta.author || '', mid: 0, face: '' },
+          duration: 0,
+          durationText: '',
+          pic: meta.pic || '',
+          desc: meta.desc || '',
+          pages: [{ page: 1, cid: 0, part: meta.title, duration: 0, durationText: '' }],
+          url: meta.pageUrl || '',
+        },
+        page: { page: 1, part: meta.title, cid: 0, duration: 0, durationText: '' },
+        pageUrl: meta.pageUrl || '',
+        needsPage: false,
+        source: 'weixin-article',
+        images: Array.isArray(meta.imageUrls) ? meta.imageUrls : [],
+        subtitle: null,
+        availableSubtitles: [],
+        subtitleFallbackReason: '',
+        model: null,
+        modelLabel: null,
+        transcript,
+        subtitleAttempts: [],
+      };
+    }
+    const mediaUrls = meta.videoUrls.length ? meta.videoUrls : meta.audioUrls;
+    return recognizeDownloadedPlatformMedia({
+      platform: 'weixin',
+      meta,
+      downloadMedia: (target, onProgress) =>
+        providers.weixin.downloadWeixinMedia(mediaUrls, target, { cookieJar, cookieHeader, signal, onProgress }),
       modelId,
       language,
       hotwords,
@@ -521,6 +653,7 @@ async function extractFromInput(options) {
       pageUrl: meta.pageUrl || '',
       needsPage: false,
       source: 'xhs-note',
+      images: Array.isArray(meta.imageUrls) ? meta.imageUrls : [],
       subtitle: null,
       availableSubtitles: [],
       subtitleFallbackReason: '',

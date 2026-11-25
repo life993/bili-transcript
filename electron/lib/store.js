@@ -42,6 +42,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   quickSave: false,
   // 导出 Word / Markdown / 纯文本时是否附带头部视频元信息
   includeMeta: true,
+  // 可选本地知识库 / Obsidian 根目录（用于一键 YAML Frontmatter 同步）
+  knowledgeVaultDir: '',
   // 记忆上次窗口尺寸与位置
   windowBounds: null,
   // 记忆并排 AI 面板占宽比例（0.30 ~ 0.60）

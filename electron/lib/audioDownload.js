@@ -17,8 +17,14 @@ function getAudioDownloadCapability(result) {
   if (!result || typeof result !== 'object') {
     return { supported: false, sourceType: 'none', label: '', hint: '', canCopyM4a: false };
   }
-  if (result.source === 'xhs-note') {
-    return { supported: false, sourceType: 'xhs-note', label: '小红书图文笔记', hint: '纯图文笔记不包含音频轨', canCopyM4a: false };
+  if (result.source === 'xhs-note' || result.source === 'weixin-article') {
+    return {
+      supported: false,
+      sourceType: result.source,
+      label: result.source === 'weixin-article' ? '微信公众号文章' : '小红书图文笔记',
+      hint: '纯图文内容不包含音频轨',
+      canCopyM4a: false,
+    };
   }
   if (result.source === 'local') {
     const hasPath = typeof result.localPath === 'string' && result.localPath.trim().length > 0;
@@ -66,6 +72,26 @@ function getAudioDownloadCapability(result) {
       sourceType: 'xiaohongshu',
       label: '小红书视频音轨',
       hint: '按需拉取原视频流并提取纯净音频',
+      canCopyM4a: false,
+    };
+  }
+  if (platform === 'kuaishou') {
+    const url = result.pageUrl || (result.video && result.video.url) || '';
+    return {
+      supported: Boolean(url),
+      sourceType: 'kuaishou',
+      label: '快手原视频音轨',
+      hint: '按需拉取快手无水印原流并提取纯净音频',
+      canCopyM4a: false,
+    };
+  }
+  if (platform === 'weixin') {
+    const url = result.pageUrl || (result.video && result.video.url) || '';
+    return {
+      supported: Boolean(url),
+      sourceType: 'weixin',
+      label: '微信音视频音轨',
+      hint: '按需拉取微信媒体流并提取纯净音频',
       canCopyM4a: false,
     };
   }
@@ -276,6 +302,20 @@ async function downloadResultAudio({
         signal,
         onProgress: reportDownload,
       });
+    } else if (cap.sourceType === 'kuaishou') {
+      const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
+      const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('kuaishou') : null;
+      const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('kuaishou') : '';
+      const meta = await providers.kuaishou.fetchKuaishouVideo(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
+      await providers.kuaishou.downloadKuaishouMedia(meta.videoUrls, tmpMediaPath, { cookieJar, cookieHeader, signal, onProgress: reportDownload });
+    } else if (cap.sourceType === 'weixin') {
+      const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
+      const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('weixin') : null;
+      const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('weixin') : '';
+      const meta = await providers.weixin.fetchWeixinContent(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
+      const urls = meta.audioUrls.length ? meta.audioUrls : meta.videoUrls;
+      if (!urls.length) throw new ExtractError('NO_AUDIO', '这条微信内容不包含可下载的音视频轨。');
+      await providers.weixin.downloadWeixinMedia(urls, tmpMediaPath, { cookieJar, cookieHeader, signal, onProgress: reportDownload });
     }
 
     throwIfAborted(signal);

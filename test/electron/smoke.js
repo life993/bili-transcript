@@ -106,11 +106,15 @@ app.whenReady().then(async () => {
         'cancelJob',
         'cancelLogin',
         'cancelModelDownload',
+        'checkUpdate',
         'clearHistory',
         'deleteHistory',
         'deleteModel',
+        'downloadBundle',
+        'downloadImages',
         'downloadModel',
         'downloadResultAudio',
+        'downloadVideo',
         'extract',
         'extractAudio',
         'extractLocal',
@@ -137,10 +141,13 @@ app.whenReady().then(async () => {
         'openDataDir',
         'openExternal',
         'pickExportDir',
+        'pickKnowledgeVault',
         'pickLocalMedia',
         'platform',
         'platformLogin',
         'platformLogout',
+        'prepareOnlinePreview',
+        'probeDownloadOptions',
         'probeMedia',
         'queueCancel',
         'queueCancelAll',
@@ -154,9 +161,12 @@ app.whenReady().then(async () => {
         'registerMediaUrl',
         'saveDraft',
         'saveExport',
+        'searchHistory',
         'setSettings',
         'showInFolder',
         'switchSubtitle',
+        'syncToVault',
+        'updateHistoryTags',
       ]);
       assert.equal(await js('window.bili.platform'), process.platform, 'preload 应暴露正确的当前平台标识');
       assert.equal(await js('document.body.classList.contains("platform-" + window.bili.platform)'), true, 'body 应挂载平台类名');
@@ -306,10 +316,17 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.getElementById('splitResizer').hidden"), true);
       assert.equal(await js("document.body.classList.contains('is-ai-open')"), false);
 
-      // 输入框实时识别小红书 xhslink.cn 链接微标 + 单行「选项 ▾」智能浮层交互
-      await js("(() => { const i = document.getElementById('urlInput'); i.value = 'https://xhslink.cn/o/2rbZ4koEkXI'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
-      assert.equal(await js("document.getElementById('inputPlatformTag').hidden"), false, '应显示小红书平台徽标');
-      assert.equal(await js("document.getElementById('inputPlatformTag').textContent"), '小红书');
+      // 输入框实时识别小红书、快手、微信链接微标 + 首页 3×2 独立能力卡核验
+      assert.equal(await js("document.querySelectorAll('.source-grid .source-card').length"), 6, '首页应展示 6 格等权独立能力卡');
+      for (const [sampleUrl, expectedTag] of [
+        ['https://xhslink.cn/o/2rbZ4koEkXI', '小红书'],
+        ['https://v.kuaishou.com/abc123', '快手'],
+        ['https://mp.weixin.qq.com/s/demoArticle', '微信'],
+      ]) {
+        await js(`(() => { const i = document.getElementById('urlInput'); i.value = ${JSON.stringify(sampleUrl)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+        assert.equal(await js("document.getElementById('inputPlatformTag').hidden"), false, `应显示 ${expectedTag} 平台徽标`);
+        assert.equal(await js("document.getElementById('inputPlatformTag').textContent"), expectedTag);
+      }
       await js("(() => { const i = document.getElementById('urlInput'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
 
       await click('#extractOptionsBtn');
@@ -321,17 +338,35 @@ app.whenReady().then(async () => {
       await click('#extractOptionsBtn');
       assert.equal(await js("document.getElementById('extractOptionsPopover').hidden"), true, '再次点击应关闭浮层');
 
-      // 结果页吸底导出栏「下载音频 ∨」浮层与格式切换交互
-      assert.equal(await js("document.getElementById('audioDownloadWrap').hidden"), false, 'B 站结果页应展示下载音频入口');
+      // 首页命令条拆分式「快捷下载 ▾」菜单展开与收起
+      await click('#quickDownloadMenuBtn');
+      assert.equal(await js("document.getElementById('quickDownloadMenu').hidden"), false, '应展开快捷下载下拉菜单');
+      await click('#quickDownloadMenuBtn');
+      assert.equal(await js("document.getElementById('quickDownloadMenu').hidden"), true, '再次点击应关闭快捷下载下拉菜单');
+
+      // 结果页吸底导出栏「下载媒体 ∨」三段式浮层（视频 MP4 / 音频 / 素材包）交互
+      assert.equal(await js("document.getElementById('audioDownloadWrap').hidden"), false, 'B 站结果页应展示下载媒体入口');
       await click('#audioDownloadBtn');
-      assert.equal(await js("document.getElementById('audioDownloadPopover').hidden"), false, '应向上展开音频下载浮层');
+      assert.equal(await js("document.getElementById('audioDownloadPopover').hidden"), false, '应向上展开媒体下载浮层');
+      assert.equal(await js("document.getElementById('mediaPaneVideo').hidden"), false, '默认应展示无损无水印视频面板');
+      assert.match(await js(text('videoWatermarkText')), /无水印/);
+      await click('[data-media-tab="audio"]');
+      assert.equal(await js("document.getElementById('mediaPaneAudio').hidden"), false, '应切换至音频面板');
       assert.match(await js(text('audioSourceHint')), /B 站高音质音轨/);
       await click('[data-audio-format="m4a"]');
       assert.equal(await js(text('audioStartDownloadLabel')), '保存 M4A 音频');
       await click('[data-audio-format="mp3"]');
       assert.equal(await js(text('audioStartDownloadLabel')), '保存 MP3 音频');
+      await click('[data-media-tab="bundle"]');
+      assert.equal(await js("document.getElementById('mediaPaneBundle').hidden"), false, '应切换至素材包面板');
+      assert.equal(await js("document.getElementById('bundleIncKeyframes').disabled"), false, 'B 站视频素材包应允许勾选关键帧插图');
       await click('#audioDownloadBtn');
-      assert.equal(await js("document.getElementById('audioDownloadPopover').hidden"), true, '再次点击应关闭音频下载浮层');
+      assert.equal(await js("document.getElementById('audioDownloadPopover').hidden"), true, '再次点击应关闭媒体下载浮层');
+      // 结果页轻量知识库标签添加与实时展示
+      assert.equal(await js("document.getElementById('resultTagsRow').hidden"), false, '结果页应展示知识库标签行');
+      await click('#addTagBtn');
+      await js("(() => { const inp = document.getElementById('tagInput'); inp.value = '精选干货'; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()");
+      await waitFor('标签保存并渲染', "document.getElementById('resultTagsList').textContent.includes('#精选干货')");
     });
 
     await step('设置：开关和识别模型能保存，重开设置页状态同步', async () => {

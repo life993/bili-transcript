@@ -1,6 +1,7 @@
 'use strict';
 
-const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, PageNumber, BorderStyle } = require('docx');
+const fs = require('node:fs');
+const { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType, Footer, PageNumber, BorderStyle } = require('docx');
 const { formatDate, sanitizeFilename } = require('./util');
 const { formatDuration } = require('./video');
 
@@ -27,6 +28,17 @@ function describeSource(result) {
   }
   if (result.source === 'xhs-note') {
     return '小红书图文笔记';
+  }
+  if (result.source === 'kuaishou') {
+    const modelName = result.modelLabel ? `（${result.modelLabel}）` : '';
+    return `快手视频本地识别 Whisper${modelName}，个别字词可能有误`;
+  }
+  if (result.source === 'weixin-article') {
+    return '微信公众号文章';
+  }
+  if (result.source === 'weixin') {
+    const modelName = result.modelLabel ? `（${result.modelLabel}）` : '';
+    return `微信音视频本地识别 Whisper${modelName}，个别字词可能有误`;
   }
   if (result.source === 'whisper') {
     const modelName = result.modelLabel ? `（${result.modelLabel}）` : '';
@@ -77,8 +89,32 @@ function metaPairs(meta) {
   );
 }
 
-function renderMarkdown(meta, body, { includeMeta = true } = {}) {
-  if (!includeMeta) return `${body.trim()}\n`;
+function renderMarkdown(meta, body, { includeMeta = true, keyframes = [] } = {}) {
+  const validFrames = Array.isArray(keyframes) ? keyframes.filter((k) => k && (k.relPath || k.filename)) : [];
+  let textBody = String(body || '').trim();
+  if (validFrames.length) {
+    const blocks = splitParagraphs(textBody);
+    const outBlocks = [];
+    const stride = Math.max(1, Math.floor(blocks.length / validFrames.length));
+    let frameIdx = 0;
+    for (let i = 0; i < blocks.length; i += 1) {
+      outBlocks.push(blocks[i]);
+      if (frameIdx < validFrames.length && (i + 1) % stride === 0) {
+        const f = validFrames[frameIdx];
+        const caption = f.caption || `关键帧 ${f.timeLabel || ''}`.trim();
+        outBlocks.push(`![${caption}](${f.relPath || `./${f.filename}`})`);
+        frameIdx += 1;
+      }
+    }
+    while (frameIdx < validFrames.length) {
+      const f = validFrames[frameIdx];
+      const caption = f.caption || `关键帧 ${f.timeLabel || ''}`.trim();
+      outBlocks.push(`![${caption}](${f.relPath || `./${f.filename}`})`);
+      frameIdx += 1;
+    }
+    textBody = outBlocks.join('\n\n');
+  }
+  if (!includeMeta) return `${textBody}\n`;
   const header = [
     `# ${meta.title}`,
     '',
@@ -88,7 +124,7 @@ function renderMarkdown(meta, body, { includeMeta = true } = {}) {
     '',
     '',
   ];
-  return `${header.join('\n')}${body.trim()}\n`;
+  return `${header.join('\n')}${textBody}\n`;
 }
 
 function renderText(meta, body, { includeMeta = true } = {}) {
@@ -204,8 +240,41 @@ function buildMarkdownDocxParagraphs(body, halfPoints) {
   return paragraphs;
 }
 
-/** 生成 Word 文档。正文默认 14 磅（四号）大字、1.5 倍行距、首行缩进两字，方便长辈阅读和打印。 */
-async function renderDocx(meta, body, { fontPoints = 14, paragraphIndent = true, includeMeta = true, isMarkdown = false } = {}) {
+function buildKeyframeDocxNodes(frame) {
+  let imgBuf = frame && Buffer.isBuffer(frame.buffer) ? frame.buffer : null;
+  if (!imgBuf && frame && frame.filePath && fs.existsSync(frame.filePath)) {
+    try {
+      imgBuf = fs.readFileSync(frame.filePath);
+    } catch {
+      imgBuf = null;
+    }
+  }
+  if (!imgBuf || imgBuf.length < 64) return [];
+  const width = 520;
+  const height = Math.round(width * 0.5625);
+  const caption = frame.caption || (frame.timeLabel ? `画面关键帧（${frame.timeLabel}）` : '画面关键帧');
+  return [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 140, after: 60 },
+      children: [
+        new ImageRun({
+          data: imgBuf,
+          type: 'jpg',
+          transformation: { width, height },
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 180 },
+      children: [new TextRun({ text: caption, size: 18, color: '666666', font: BODY_FONT })],
+    }),
+  ];
+}
+
+/** 生成 Word 文档。正文默认 14 磅（四号）大字、1.5 倍行距、首行缩进两字，支持原生嵌入关键帧配图。 */
+async function renderDocx(meta, body, { fontPoints = 14, paragraphIndent = true, includeMeta = true, isMarkdown = false, keyframes = [] } = {}) {
   const halfPoints = Math.round(fontPoints * 2);
   const children = [
     new Paragraph({
@@ -232,20 +301,46 @@ async function renderDocx(meta, body, { fontPoints = 14, paragraphIndent = true,
     );
   }
 
+  const validFrames = Array.isArray(keyframes) ? keyframes.filter((k) => k && (Buffer.isBuffer(k.buffer) || k.filePath)) : [];
+
   if (isMarkdown) {
     children.push(...buildMarkdownDocxParagraphs(body, halfPoints));
+    for (const f of validFrames) children.push(...buildKeyframeDocxNodes(f));
   } else {
-    for (const paragraph of splitParagraphs(body)) {
-      const lines = paragraph.split('\n');
-      const isTimestamped = lines.every((line) => /^\[\d{1,2}:\d{2}(?::\d{2})?\]/.test(line));
-      const runs = lines.map((line, index) => new TextRun({ text: line, break: index === 0 ? undefined : 1 }));
-      children.push(
-        new Paragraph({
-          spacing: { line: 360, after: isTimestamped ? 60 : 200 },
-          indent: paragraphIndent && !isTimestamped ? { firstLine: halfPoints * 20 } : undefined,
-          children: runs,
-        }),
-      );
+    const blocks = splitParagraphs(body);
+    const stride = validFrames.length ? Math.max(1, Math.floor(blocks.length / validFrames.length)) : 0;
+    let frameIdx = 0;
+    for (let bIdx = 0; bIdx < blocks.length; bIdx += 1) {
+      const paragraph = blocks[bIdx];
+      const heading = paragraph.match(/^(#{1,3})\s+(.+)$/);
+      if (heading) {
+        const level = heading[1].length;
+        children.push(
+          new Paragraph({
+            spacing: { before: 220, after: 110, line: 320 },
+            children: [new TextRun({ text: heading[2].trim(), bold: true, size: level === 1 ? halfPoints + 6 : halfPoints + 4, font: TITLE_FONT, color: '1D1A16' })],
+          }),
+        );
+      } else {
+        const lines = paragraph.split('\n');
+        const isTimestamped = lines.every((line) => /^\[\d{1,2}:\d{2}(?::\d{2})?\]/.test(line));
+        const runs = lines.map((line, index) => new TextRun({ text: line, break: index === 0 ? undefined : 1 }));
+        children.push(
+          new Paragraph({
+            spacing: { line: 360, after: isTimestamped ? 60 : 200 },
+            indent: paragraphIndent && !isTimestamped ? { firstLine: halfPoints * 20 } : undefined,
+            children: runs,
+          }),
+        );
+      }
+      if (stride > 0 && frameIdx < validFrames.length && (bIdx + 1) % stride === 0) {
+        children.push(...buildKeyframeDocxNodes(validFrames[frameIdx]));
+        frameIdx += 1;
+      }
+    }
+    while (frameIdx < validFrames.length) {
+      children.push(...buildKeyframeDocxNodes(validFrames[frameIdx]));
+      frameIdx += 1;
     }
   }
 
@@ -291,8 +386,9 @@ async function renderExport(format, result, content, { date = new Date() } = {})
   }
   const body = String(content.body || '');
   const includeMeta = content.includeMeta !== false;
+  const keyframes = Array.isArray(content.keyframes) ? content.keyframes : [];
   let data;
-  if (format === 'md') data = renderMarkdown(meta, body, { includeMeta });
+  if (format === 'md') data = renderMarkdown(meta, body, { includeMeta, keyframes });
   else if (format === 'txt') data = renderText(meta, body, { includeMeta });
   else {
     data = await renderDocx(meta, body, {
@@ -300,6 +396,7 @@ async function renderExport(format, result, content, { date = new Date() } = {})
       paragraphIndent: content.paragraphIndent,
       includeMeta,
       isMarkdown: Boolean(content.isMarkdown),
+      keyframes,
     });
   }
   return { data, extension: spec.extension, suggestedName };

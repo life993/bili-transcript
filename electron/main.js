@@ -12,6 +12,8 @@ const exporter = require('./lib/exporter');
 const video = require('./lib/video');
 const mediaTools = require('./lib/mediaTools');
 const audioDownload = require('./lib/audioDownload');
+const mediaDownload = require('./lib/mediaDownload');
+const updater = require('./lib/updater');
 const mediaProtocol = require('./lib/mediaProtocol');
 const platformSession = require('./lib/platformSession');
 const ai = require('./lib/ai');
@@ -46,14 +48,24 @@ const APP_TITLE = '视频文稿助手';
 const LOCAL_MEDIA_EXTS = new Set(['.mp4', '.m4a', '.mp3', '.wav', '.mov', '.mkv', '.flac', '.aac', '.ogg', '.webm', '.flv']);
 const VALID_THEMES = new Set(['system', 'light', 'dark']);
 const VALID_MIRRORS = new Set(['mirror', 'official']);
-const OPENABLE_SUFFIXES = ['bilibili.com', 'douyin.com', 'iesdouyin.com', 'xiaohongshu.com'];
+const OPENABLE_SUFFIXES = [
+  'bilibili.com',
+  'douyin.com',
+  'iesdouyin.com',
+  'xiaohongshu.com',
+  'kuaishou.com',
+  'mp.weixin.qq.com',
+  'channels.weixin.qq.com',
+];
 
-/** 只允许在系统浏览器里打开受支持的官方 https 平台页面。 */
+/** 只允许在系统浏览器里打开受支持的官方 https 平台页面或本应用官方 Release 页面。 */
 function isOpenableUrl(raw) {
   try {
     const url = new URL(raw);
     const host = url.hostname.toLowerCase();
-    if (url.protocol !== 'https:' || !isAllowedHost(host)) return false;
+    if (url.protocol !== 'https:') return false;
+    if (host === 'github.com' && url.pathname.startsWith('/life993/bili-transcript/releases')) return true;
+    if (!isAllowedHost(host)) return false;
     return OPENABLE_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
   } catch {
     return false;
@@ -186,6 +198,8 @@ function createApp() {
   let platformStatuses = {
     douyin: { platform: 'douyin', label: '抖音', loggedIn: false },
     xiaohongshu: { platform: 'xiaohongshu', label: '小红书', loggedIn: false },
+    kuaishou: { platform: 'kuaishou', label: '快手', loggedIn: false },
+    weixin: { platform: 'weixin', label: '视频号创作者助手', loggedIn: false },
   };
   let job = null;
   let jobState = { active: false, startedAt: 0, steps: [], lastEvent: null };
@@ -452,11 +466,13 @@ function createApp() {
   async function refreshPlatformStatuses({ verifyOnline = false } = {}) {
     if (SMOKE) return;
     try {
-      const [dy, xhs] = await Promise.all([
+      const [dy, xhs, ks, wx] = await Promise.all([
         platformSession.getPlatformStatus('douyin', { verifyOnline }),
         platformSession.getPlatformStatus('xiaohongshu', { verifyOnline }),
+        platformSession.getPlatformStatus('kuaishou', { verifyOnline }),
+        platformSession.getPlatformStatus('weixin', { verifyOnline }),
       ]);
-      platformStatuses = { douyin: dy, xiaohongshu: xhs };
+      platformStatuses = { douyin: dy, xiaohongshu: xhs, kuaishou: ks, weixin: wx };
       send('platform:changed', platformStatuses);
     } catch {
       // 忽略异常
@@ -504,7 +520,7 @@ function createApp() {
     };
     runner(signal)
       .then((result) => {
-        if (!result.needsPage) {
+        if (!result.needsPage && !result.needsCollectionChoice) {
           if (result.localPath) {
             result.mediaUrl = mediaServer.registerFile(result.localPath);
           }
@@ -903,6 +919,60 @@ function createApp() {
     return { ok: Boolean(url), url };
   });
 
+  // 在线视频工作台内原位回听：按需拉取最低码率轻量音频轨缓存至 preview-cache（LRU 最多 5 条）
+  ipcMain.handle('media:prepareOnlinePreview', async (_event, payload = {}) => {
+    const historyEntry = payload.historyId ? history.get(payload.historyId) : null;
+    const resolvedResult = (historyEntry && historyEntry.result) || currentResult || null;
+    if (!resolvedResult) return { ok: false, error: { code: 'NO_RESULT', message: '当前没有可回听的视频文稿。' } };
+    if (resolvedResult.source === 'local' && resolvedResult.localPath && fs.existsSync(resolvedResult.localPath)) {
+      const url = mediaServer.registerFile(resolvedResult.localPath);
+      return { ok: Boolean(url), url };
+    }
+    const cap = audioDownload.getAudioDownloadCapability(resolvedResult);
+    if (!cap.supported) {
+      return { ok: false, error: { code: 'NO_AUDIO', message: cap.hint || '当前内容不包含可回听的音频轨。' } };
+    }
+    try {
+      const cacheDir = path.join(paths.tmpDir, 'preview-cache');
+      await fsp.mkdir(cacheDir, { recursive: true });
+      const keySource = `${cap.sourceType}-${(resolvedResult.video && (resolvedResult.video.bvid || resolvedResult.video.aid)) || resolvedResult.pageUrl || 'item'}-${(resolvedResult.page && resolvedResult.page.cid) || 0}`;
+      const cacheKey = sanitizeFilename(keySource, 'preview').slice(0, 80);
+      const cacheFile = path.join(cacheDir, `${cacheKey}.m4a`);
+      if (!fs.existsSync(cacheFile) || fs.statSync(cacheFile).size < 1024) {
+        await audioDownload.downloadResultAudio({
+          result: resolvedResult,
+          format: 'm4a',
+          allowPreview: true,
+          outputPath: cacheFile,
+          client,
+          paths,
+          ffmpegPath,
+          getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+          fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+        });
+      }
+      // LRU 清理：最多保留最近 5 条轻量预览音频缓存
+      const entries = (await fsp.readdir(cacheDir))
+        .map((name) => {
+          const full = path.join(cacheDir, name);
+          try {
+            return { full, mtimeMs: fs.statSync(full).mtimeMs };
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      for (const stale of entries.slice(5)) {
+        await fsp.rm(stale.full, { force: true }).catch(() => {});
+      }
+      const mediaUrl = mediaServer.registerFile(cacheFile);
+      return { ok: Boolean(mediaUrl), url: mediaUrl };
+    } catch (err) {
+      return { ok: false, error: toUserError(err) };
+    }
+  });
+
   ipcMain.handle('media:extractAudio', async (_event, payload = {}) => {
     if (audioExtractAbort) return { ok: false, error: { code: 'BUSY', message: '已有纯音频正在提取中。' } };
     const inputPath = typeof payload.filePath === 'string' ? payload.filePath.trim() : '';
@@ -946,20 +1016,16 @@ function createApp() {
 
   ipcMain.handle('media:downloadResultAudio', async (_event, payload = {}) => {
     if (audioExtractAbort || audioDialogOpening) {
-      return { ok: false, error: { code: 'BUSY', message: '已有音频正在下载或提取中，请稍候。' } };
+      return { ok: false, error: { code: 'BUSY', message: '已有媒体正在下载或处理中，请稍候。' } };
     }
-    const historyEntry = payload.historyId ? history.get(payload.historyId) : null;
-    const resolvedResult = (historyEntry && historyEntry.result) || currentResult || payload.result || null;
-    const cap = audioDownload.getAudioDownloadCapability(resolvedResult);
-    if (!cap.supported) {
-      return { ok: false, error: { code: 'NO_AUDIO', message: cap.hint || '当前文稿来源不支持下载音频。' } };
-    }
-    if (cap.sourceType === 'local') {
-      const lp = String(resolvedResult.localPath || '').trim();
-      if (!lp || !path.isAbsolute(lp) || !fs.existsSync(lp)) {
-        return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '原本地音视频文件已被移动或删除，无法提取音频。' } };
-      }
-    }
+    const directInput = typeof payload.input === 'string' ? payload.input.trim() : '';
+    const probeToken = typeof payload.probeToken === 'string' ? payload.probeToken.trim() : '';
+    const cachedProbe = probeToken ? mediaDownload.getProbeCache(probeToken) : null;
+    const historyEntry = !directInput && payload.historyId ? history.get(payload.historyId) : null;
+    let resolvedResult =
+      (cachedProbe && cachedProbe.result) ||
+      (!directInput && ((historyEntry && historyEntry.result) || currentResult || payload.result)) ||
+      null;
 
     const format = payload.format === 'm4a' ? 'm4a' : 'mp3';
     const startSec = Number.isFinite(Number(payload.startSec)) && Number(payload.startSec) > 0 ? Number(payload.startSec) : 0;
@@ -974,20 +1040,56 @@ function createApp() {
     try {
       let prefetchedStreams = null;
       let prefetchedStreamMeta = null;
-      if (cap.sourceType === 'bilibili') {
-        send('media:progress', { phase: 'resolve', percent: 5, format });
-        const v = resolvedResult.video || {};
-        const cid = Number((resolvedResult.page && resolvedResult.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
-        const inspected = await video.inspectAudioStreams(client, v, cid, {
+
+      if (!resolvedResult && directInput) {
+        send('media:progress', { phase: 'resolve', percent: 5, format, kind: 'audio' });
+        const probed = await mediaDownload.probeDownloadOptions({
+          input: directInput,
+          page: payload.page || null,
+          client,
+          ffmpegPath,
+          getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+          fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
           signal: audioExtractAbort.signal,
-          pageDuration: cap.expectedDurationSec,
         });
-        if (!inspected.streams.length) {
+        resolvedResult = probed.result;
+        const freshCache = mediaDownload.getProbeCache(probed.probeToken);
+        if (freshCache && freshCache.sourceType === 'bilibili') {
+          prefetchedStreams = freshCache.audioStreams;
+          prefetchedStreamMeta = freshCache.meta;
+        }
+      } else if (cachedProbe && cachedProbe.sourceType === 'bilibili') {
+        prefetchedStreams = cachedProbe.audioStreams;
+        prefetchedStreamMeta = cachedProbe.meta;
+      }
+
+      const cap = audioDownload.getAudioDownloadCapability(resolvedResult);
+      if (!cap.supported) {
+        return { ok: false, error: { code: 'NO_AUDIO', message: cap.hint || '当前文稿来源不支持下载音频。' } };
+      }
+      if (cap.sourceType === 'local') {
+        const lp = String(resolvedResult.localPath || '').trim();
+        if (!lp || !path.isAbsolute(lp) || !fs.existsSync(lp)) {
+          return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '原本地音视频文件已被移动或删除，无法提取音频。' } };
+        }
+      }
+
+      if (cap.sourceType === 'bilibili') {
+        if (!Array.isArray(prefetchedStreams)) {
+          send('media:progress', { phase: 'resolve', percent: 5, format, kind: 'audio' });
+          const v = resolvedResult.video || {};
+          const cid = Number((resolvedResult.page && resolvedResult.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
+          const inspected = await video.inspectAudioStreams(client, v, cid, {
+            signal: audioExtractAbort.signal,
+            pageDuration: cap.expectedDurationSec,
+          });
+          prefetchedStreams = inspected.streams;
+          prefetchedStreamMeta = inspected.meta;
+        }
+        if (!prefetchedStreams.length) {
           throw new ExtractError('NO_AUDIO', '没有获取到该视频的音频流，可能需要登录 B 站后再试。');
         }
-        audioDownload.assertPreviewDownloadAllowed(inspected.meta, { allowPreview, startSec });
-        prefetchedStreams = inspected.streams;
-        prefetchedStreamMeta = inspected.meta;
+        audioDownload.assertPreviewDownloadAllowed(prefetchedStreamMeta, { allowPreview, startSec });
       }
 
       const previewDurationSec = prefetchedStreamMeta && prefetchedStreamMeta.isPreview ? prefetchedStreamMeta.streamDurationSec : 0;
@@ -1046,6 +1148,298 @@ function createApp() {
         streamDurationSec: out.streamDurationSec || 0,
         expectedDurationSec: out.expectedDurationSec || 0,
       };
+    } catch (err) {
+      if (isAbortError(err)) return { ok: false, canceled: true };
+      return { ok: false, error: toUserError(err) };
+    } finally {
+      audioDialogOpening = false;
+      audioExtractAbort = null;
+    }
+  });
+
+  ipcMain.handle('media:probeDownloadOptions', async (_event, payload = {}) => {
+    try {
+      const directInput = typeof payload.input === 'string' ? payload.input.trim() : '';
+      const historyEntry = !directInput && payload.historyId ? history.get(payload.historyId) : null;
+      const resolvedResult = !directInput ? (historyEntry && historyEntry.result) || currentResult || payload.result || null : null;
+      const probed = await mediaDownload.probeDownloadOptions({
+        input: directInput,
+        result: resolvedResult,
+        page: payload.page || null,
+        client,
+        ffmpegPath,
+        getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+        fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+      });
+      const { result: _omitResult, ...publicData } = probed;
+      return { ok: true, ...publicData };
+    } catch (err) {
+      if (isAbortError(err)) return { ok: false, canceled: true };
+      return { ok: false, error: toUserError(err) };
+    }
+  });
+
+  ipcMain.handle('media:downloadVideo', async (_event, payload = {}) => {
+    if (audioExtractAbort || audioDialogOpening) {
+      return { ok: false, error: { code: 'BUSY', message: '已有媒体正在下载或处理中，请稍候。' } };
+    }
+    if (!mainWindow) return { ok: false, canceled: true };
+
+    const directInput = typeof payload.input === 'string' ? payload.input.trim() : '';
+    const probeToken = typeof payload.probeToken === 'string' ? payload.probeToken.trim() : '';
+    const qualityId = typeof payload.qualityId === 'string' ? payload.qualityId.trim() : '';
+    const startSec = Number.isFinite(Number(payload.startSec)) && Number(payload.startSec) > 0 ? Number(payload.startSec) : 0;
+    const endSec = Number.isFinite(Number(payload.endSec)) && Number(payload.endSec) > startSec ? Number(payload.endSec) : 0;
+    const allowPreview = payload.allowPreview === true;
+    const watermarkRemoval = payload.watermarkRemoval && typeof payload.watermarkRemoval === 'object' ? payload.watermarkRemoval : null;
+    const historyEntry = !directInput && payload.historyId ? history.get(payload.historyId) : null;
+    const baseResult = !directInput ? (historyEntry && historyEntry.result) || currentResult || payload.result || null : null;
+    const subtitleSrt =
+      payload.embedSubtitle === true
+        ? String(payload.srtText || (baseResult && baseResult.transcript && baseResult.transcript.srt) || '').trim()
+        : '';
+
+    const settings = store.loadSettings();
+    const defaultDir = settings.exportDir && fs.existsSync(settings.exportDir) ? settings.exportDir : app.getPath('downloads');
+
+    audioExtractAbort = new AbortController();
+    try {
+      let activeToken = probeToken;
+      let cached = mediaDownload.getProbeCache(activeToken);
+      if (!cached) {
+        send('media:progress', { phase: 'resolve', percent: 4, kind: 'video', format: 'mp4' });
+        const probed = await mediaDownload.probeDownloadOptions({
+          input: directInput,
+          result: baseResult,
+          page: payload.page || null,
+          client,
+          ffmpegPath,
+          getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+          fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+          signal: audioExtractAbort.signal,
+        });
+        activeToken = probed.probeToken;
+        cached = mediaDownload.getProbeCache(activeToken);
+      }
+      if (!cached) throw new ExtractError('NO_VIDEO', '未能获取到可下载的视频流。');
+      if (cached.sourceType === 'bilibili') {
+        audioDownload.assertPreviewDownloadAllowed(cached.meta, { allowPreview, startSec });
+      }
+      if (cached.sourceType !== 'local' && (!Array.isArray(cached.videoStreams) || !cached.videoStreams.length)) {
+        throw new ExtractError('NO_VIDEO', '当前内容不包含可下载的视频流。');
+      }
+
+      const chosenStream =
+        (Array.isArray(cached.videoStreams) && (cached.videoStreams.find((s) => s.id === qualityId) || cached.videoStreams[0])) || null;
+      const previewDurationSec = cached.meta && cached.meta.isPreview ? cached.meta.streamDurationSec : 0;
+      const suggested = mediaDownload.buildVideoFilename(cached.result || baseResult, {
+        qualityLabel: chosenStream ? chosenStream.quality : '',
+        startSec,
+        endSec,
+        previewDurationSec,
+      });
+
+      let targetPath = '';
+      let quickSaved = false;
+      if (settings.quickSave && !payload.forceDialog) {
+        await fsp.mkdir(defaultDir, { recursive: true });
+        targetPath = pickUniqueFilePath(defaultDir, suggested, 'mp4');
+        quickSaved = true;
+      } else {
+        audioDialogOpening = true;
+        try {
+          const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+            title: previewDurationSec > 0 ? '保存试看视频（MP4）' : '保存无水印原视频（MP4）',
+            defaultPath: path.join(defaultDir, `${suggested}.mp4`),
+            properties: ['createDirectory', 'showOverwriteConfirmation'],
+            filters: [{ name: 'MP4 视频', extensions: ['mp4'] }],
+          });
+          if (canceled || !filePath) return { ok: false, canceled: true };
+          targetPath = filePath;
+          const chosenDir = path.dirname(filePath);
+          if (chosenDir && chosenDir !== settings.exportDir) store.saveSettings({ exportDir: chosenDir });
+        } finally {
+          audioDialogOpening = false;
+        }
+      }
+
+      const out = await mediaDownload.downloadResultVideo({
+        result: cached.result || baseResult,
+        probeToken: activeToken,
+        qualityId,
+        startSec,
+        endSec,
+        subtitleSrt,
+        watermarkRemoval,
+        allowPreview,
+        outputPath: targetPath,
+        client,
+        paths,
+        ffmpegPath,
+        getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+        fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+        signal: audioExtractAbort.signal,
+        onProgress: (p) => send('media:progress', p),
+      });
+      return {
+        ok: true,
+        filePath: out.outputPath,
+        format: 'mp4',
+        quality: out.quality || '',
+        codecLabel: out.codecLabel || '',
+        lossless: Boolean(out.lossless),
+        reencoded: Boolean(out.reencoded),
+        quickSaved,
+        isPreview: Boolean(out.isPreview),
+        streamDurationSec: out.streamDurationSec || 0,
+        expectedDurationSec: out.expectedDurationSec || 0,
+      };
+    } catch (err) {
+      if (isAbortError(err)) return { ok: false, canceled: true };
+      return { ok: false, error: toUserError(err) };
+    } finally {
+      audioDialogOpening = false;
+      audioExtractAbort = null;
+    }
+  });
+
+  ipcMain.handle('media:downloadImages', async (_event, payload = {}) => {
+    if (audioExtractAbort || audioDialogOpening) {
+      return { ok: false, error: { code: 'BUSY', message: '已有媒体正在下载或处理中，请稍候。' } };
+    }
+    if (!mainWindow) return { ok: false, canceled: true };
+
+    const directInput = typeof payload.input === 'string' ? payload.input.trim() : '';
+    const probeToken = typeof payload.probeToken === 'string' ? payload.probeToken.trim() : '';
+    const historyEntry = !directInput && payload.historyId ? history.get(payload.historyId) : null;
+    const baseResult = !directInput ? (historyEntry && historyEntry.result) || currentResult || payload.result || null : null;
+    const settings = store.loadSettings();
+    const defaultDir = settings.exportDir && fs.existsSync(settings.exportDir) ? settings.exportDir : app.getPath('downloads');
+
+    audioExtractAbort = new AbortController();
+    try {
+      let targetDir = defaultDir;
+      let quickSaved = false;
+      if (settings.quickSave && !payload.forceDialog) {
+        await fsp.mkdir(targetDir, { recursive: true });
+        quickSaved = true;
+      } else {
+        audioDialogOpening = true;
+        try {
+          const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+            title: '选择保存封面 / 无水印原图的文件夹',
+            defaultPath: defaultDir,
+            properties: ['openDirectory', 'createDirectory'],
+          });
+          if (canceled || !filePaths || !filePaths[0]) return { ok: false, canceled: true };
+          targetDir = filePaths[0];
+          if (targetDir !== settings.exportDir) store.saveSettings({ exportDir: targetDir });
+        } finally {
+          audioDialogOpening = false;
+        }
+      }
+
+      const out = await mediaDownload.downloadImageCollection({
+        result: baseResult,
+        input: directInput,
+        probeToken,
+        targetDir,
+        client,
+        ffmpegPath,
+        getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+        fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+        signal: audioExtractAbort.signal,
+        onProgress: (p) => send('media:progress', p),
+      });
+      return { ok: true, outputDir: out.outputDir, files: out.files, count: out.count, quickSaved };
+    } catch (err) {
+      if (isAbortError(err)) return { ok: false, canceled: true };
+      return { ok: false, error: toUserError(err) };
+    } finally {
+      audioDialogOpening = false;
+      audioExtractAbort = null;
+    }
+  });
+
+  ipcMain.handle('media:downloadBundle', async (_event, payload = {}) => {
+    if (audioExtractAbort || audioDialogOpening) {
+      return { ok: false, error: { code: 'BUSY', message: '已有媒体正在下载或处理中，请稍候。' } };
+    }
+    if (!mainWindow) return { ok: false, canceled: true };
+
+    const historyEntry = payload.historyId ? history.get(payload.historyId) : null;
+    const baseResult = (historyEntry && historyEntry.result) || currentResult || payload.result || null;
+    if (!baseResult) {
+      return { ok: false, error: { code: 'NO_RESULT', message: '当前没有可打包保存的文稿结果。' } };
+    }
+    const settings = store.loadSettings();
+    const defaultDir = settings.exportDir && fs.existsSync(settings.exportDir) ? settings.exportDir : app.getPath('downloads');
+
+    audioExtractAbort = new AbortController();
+    try {
+      const include = payload.include && typeof payload.include === 'object' ? payload.include : {};
+      let activeToken = typeof payload.probeToken === 'string' ? payload.probeToken.trim() : '';
+      let cached = mediaDownload.getProbeCache(activeToken);
+      const needsBiliStream = (include.video || include.audio) && mediaDownload.getMediaDownloadCapability(baseResult).sourceType === 'bilibili';
+      if (needsBiliStream && !cached) {
+        send('media:progress', { phase: 'resolve', label: '检查音视频流…', percent: 4, kind: 'bundle' });
+        const probed = await mediaDownload.probeDownloadOptions({
+          result: baseResult,
+          client,
+          ffmpegPath,
+          getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+          fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+          signal: audioExtractAbort.signal,
+        });
+        activeToken = probed.probeToken;
+        cached = mediaDownload.getProbeCache(activeToken);
+      }
+      if (needsBiliStream && cached && cached.sourceType === 'bilibili') {
+        audioDownload.assertPreviewDownloadAllowed(cached.meta, { allowPreview: payload.allowPreview === true });
+      }
+
+      let parentDir = defaultDir;
+      let quickSaved = false;
+      if (settings.quickSave && !payload.forceDialog) {
+        await fsp.mkdir(parentDir, { recursive: true });
+        quickSaved = true;
+      } else {
+        audioDialogOpening = true;
+        try {
+          const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+            title: '选择素材包保存目录（将在其中自动创建视频同名文件夹）',
+            defaultPath: defaultDir,
+            properties: ['openDirectory', 'createDirectory'],
+          });
+          if (canceled || !filePaths || !filePaths[0]) return { ok: false, canceled: true };
+          parentDir = filePaths[0];
+          if (parentDir !== settings.exportDir) store.saveSettings({ exportDir: parentDir });
+        } finally {
+          audioDialogOpening = false;
+        }
+      }
+
+      const out = await mediaDownload.downloadAssetBundle({
+        result: baseResult,
+        probeToken: activeToken,
+        parentDir,
+        qualityId: typeof payload.qualityId === 'string' ? payload.qualityId : '',
+        audioFormat: payload.audioFormat === 'mp3' ? 'mp3' : 'm4a',
+        include,
+        body: typeof payload.body === 'string' ? payload.body : '',
+        srtText: typeof payload.srtText === 'string' ? payload.srtText : '',
+        fontPoints: settings.docxFontSize || 14,
+        includeMeta: settings.exportMeta !== false,
+        allowPreview: payload.allowPreview === true,
+        client,
+        paths,
+        ffmpegPath,
+        getPlatformCookieJar: (platform) => platformSession.getPlatformCookieJar(platform),
+        fallbackSniff: SMOKE ? null : (platform, pageUrl, opts) => platformSession.sniffMediaWithSession(platform, pageUrl, opts),
+        signal: audioExtractAbort.signal,
+        onProgress: (p) => send('media:progress', p),
+      });
+      return { ok: true, bundleDir: out.bundleDir, files: out.files, count: out.count, quickSaved };
     } catch (err) {
       if (isAbortError(err)) return { ok: false, canceled: true };
       return { ok: false, error: toUserError(err) };
@@ -1348,8 +1742,39 @@ function createApp() {
     return sanitizeSettingsForUi(store.saveSettings(next));
   });
 
-  // 历史记录
+  // 历史记录（千篇级分片知识库 + 跨正文全文检索 + Obsidian YAML 同步）
   ipcMain.handle('history:list', () => history.list());
+
+  ipcMain.handle('history:search', (_event, query) => {
+    if (typeof query !== 'string') return history.list();
+    return history.search(query);
+  });
+
+  ipcMain.handle('history:syncToVault', async (_event, payload = {}) => {
+    const id = typeof payload.id === 'string' && payload.id ? payload.id : currentHistoryId;
+    if (!id) return { ok: false, error: { code: 'NO_RESULT', message: '请先打开一篇已整理的文稿。' } };
+    let settings = store.loadSettings();
+    let vaultDir = settings.knowledgeVaultDir && fs.existsSync(settings.knowledgeVaultDir) ? settings.knowledgeVaultDir : '';
+    if (!vaultDir) {
+      if (!mainWindow) return { ok: false, canceled: true };
+      const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+        title: '选择 Obsidian / 本地知识库文件夹（将自动记住）',
+        defaultPath: settings.exportDir && fs.existsSync(settings.exportDir) ? settings.exportDir : app.getPath('documents'),
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (canceled || !filePaths || !filePaths[0]) return { ok: false, canceled: true };
+      vaultDir = filePaths[0];
+      settings = store.saveSettings({ knowledgeVaultDir: vaultDir });
+    }
+    try {
+      const out = history.exportToKnowledgeBase(id, vaultDir, {
+        bodyOverride: typeof payload.body === 'string' ? payload.body : '',
+      });
+      return { ok: true, filePath: out.filePath, filename: out.filename, settings: sanitizeSettingsForUi(settings) };
+    } catch (err) {
+      return { ok: false, error: toUserError(err) };
+    }
+  });
 
   ipcMain.handle('history:get', (_event, id) => {
     if (typeof id !== 'string') return null;
@@ -1368,6 +1793,14 @@ function createApp() {
     const updated = history.updateDraft(payload.id, { buffers: payload.buffers, dirty: payload.dirty });
     if (updated) emitHistoryChanged();
     return { ok: updated };
+  });
+
+  ipcMain.handle('history:updateTags', (_event, payload = {}) => {
+    if (!payload || typeof payload.id !== 'string') return { ok: false };
+    const updated = history.updateTags(payload.id, Array.isArray(payload.tags) ? payload.tags : []);
+    if (updated) emitHistoryChanged();
+    const entry = history.get(payload.id);
+    return { ok: updated, tags: (entry && entry.tags) || [] };
   });
 
   ipcMain.handle('history:delete', (_event, id) => {
@@ -1422,6 +1855,29 @@ function createApp() {
     return { ok: true, exportDir: filePaths[0], settings: sanitizeSettingsForUi(saved) };
   });
 
+  ipcMain.handle('util:pickKnowledgeVault', async () => {
+    if (!mainWindow) return { ok: false, canceled: true };
+    const settings = store.loadSettings();
+    const defaultPath =
+      settings.knowledgeVaultDir && fs.existsSync(settings.knowledgeVaultDir) ? settings.knowledgeVaultDir : app.getPath('documents');
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: '选择 Obsidian / 本地知识库文件夹',
+      defaultPath,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (canceled || !filePaths || !filePaths[0]) return { ok: false, canceled: true };
+    const saved = store.saveSettings({ knowledgeVaultDir: filePaths[0] });
+    return { ok: true, knowledgeVaultDir: filePaths[0], settings: sanitizeSettingsForUi(saved) };
+  });
+
+  let cachedUpdateInfo = null;
+  ipcMain.handle('app:checkUpdate', async () => {
+    if (SMOKE) return { hasUpdate: false, currentVersion: APP_VERSION, latestVersion: APP_VERSION };
+    if (cachedUpdateInfo) return cachedUpdateInfo;
+    cachedUpdateInfo = await updater.checkForUpdates({ currentVersion: APP_VERSION });
+    return cachedUpdateInfo;
+  });
+
   ipcMain.handle('util:pickLocalMedia', async (_event, allowMultiple = false) => {
     if (!mainWindow) return { ok: false, canceled: true };
     const properties = allowMultiple ? ['openFile', 'multiSelections'] : ['openFile'];
@@ -1449,6 +1905,11 @@ function createApp() {
     if (aiAbort) aiAbort.abort();
     queue.cancelAll();
     mediaServer.clear();
+    try {
+      fs.rmSync(path.join(paths.tmpDir, 'preview-cache'), { recursive: true, force: true });
+    } catch {
+      // 忽略清理异常
+    }
     for (const entry of activeDownloads.values()) entry.abort.abort();
   });
 

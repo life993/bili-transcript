@@ -64,10 +64,15 @@ contextBridge.exposeInMainWorld('bili', {
   onQueueChanged: (callback) => on('queue:changed', callback),
 
   probeMedia: (filePath) => ipcRenderer.invoke('media:probe', filePath),
+  probeDownloadOptions: (payload) => ipcRenderer.invoke('media:probeDownloadOptions', payload),
   extractAudio: (payload) => ipcRenderer.invoke('media:extractAudio', payload),
   downloadResultAudio: (payload) => ipcRenderer.invoke('media:downloadResultAudio', payload),
+  downloadVideo: (payload) => ipcRenderer.invoke('media:downloadVideo', payload),
+  downloadImages: (payload) => ipcRenderer.invoke('media:downloadImages', payload),
+  downloadBundle: (payload) => ipcRenderer.invoke('media:downloadBundle', payload),
   cancelAudioExtract: () => ipcRenderer.invoke('media:cancelAudio'),
   registerMediaUrl: (filePath) => ipcRenderer.invoke('media:register', filePath),
+  prepareOnlinePreview: (payload) => ipcRenderer.invoke('media:prepareOnlinePreview', payload),
   onMediaProgress: (callback) => on('media:progress', callback),
 
   aiRun: (payload) => ipcRenderer.invoke('ai:run', payload),
@@ -86,8 +91,11 @@ contextBridge.exposeInMainWorld('bili', {
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
 
   listHistory: () => ipcRenderer.invoke('history:list'),
+  searchHistory: (query) => ipcRenderer.invoke('history:search', query),
+  syncToVault: (payload) => ipcRenderer.invoke('history:syncToVault', payload),
   getHistory: (id) => ipcRenderer.invoke('history:get', id),
   saveDraft: (payload) => ipcRenderer.invoke('history:saveDraft', payload),
+  updateHistoryTags: (payload) => ipcRenderer.invoke('history:updateTags', payload),
   deleteHistory: (id) => ipcRenderer.invoke('history:delete', id),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
   onHistoryChanged: (callback) => on('history:changed', callback),
@@ -97,6 +105,8 @@ contextBridge.exposeInMainWorld('bili', {
   showInFolder: (filePath) => ipcRenderer.invoke('util:showInFolder', filePath),
   openDataDir: () => ipcRenderer.invoke('util:openDataDir'),
   pickExportDir: () => ipcRenderer.invoke('util:pickExportDir'),
+  pickKnowledgeVault: () => ipcRenderer.invoke('util:pickKnowledgeVault'),
+  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
   pickLocalMedia: (multi) => ipcRenderer.invoke('util:pickLocalMedia', multi),
   getPathForFile: (file) => (webUtils && typeof webUtils.getPathForFile === 'function' ? webUtils.getPathForFile(file) : ''),
 

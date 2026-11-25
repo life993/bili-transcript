@@ -108,6 +108,85 @@ function parseRouterDataFromHtml(html, fallbackId = '') {
   for (const br of bitRates) {
     if (br && br.play_addr && Array.isArray(br.play_addr.url_list)) rawUrls.push(...br.play_addr.url_list);
   }
+
+  const qualityCandidates = [];
+  const pushQuality = (label, urls, { width = 0, height = 0, bitrate = 0, codec = 'avc', codecLabel = 'H.264', size = 0 } = {}) => {
+    const cleaned = (Array.isArray(urls) ? urls : []).map(normalizePlayUrl).filter(Boolean);
+    if (!cleaned.length) return;
+    qualityCandidates.push({
+      label,
+      width: Number(width) || 0,
+      height: Number(height) || 0,
+      bitrate: Number(bitrate) || 0,
+      codec,
+      codecLabel,
+      estimatedBytes: Number(size) || (bitrate > 0 && duration > 0 ? Math.round((bitrate * duration) / 8) : 0),
+      urls: [...new Set(cleaned)],
+      watermarkFree: true,
+    });
+  };
+
+  for (const br of bitRates) {
+    if (!br || !br.play_addr || !Array.isArray(br.play_addr.url_list)) continue;
+    const width = Number(br.play_addr.width || (item.video && item.video.width) || 0);
+    const height = Number(br.play_addr.height || (item.video && item.video.height) || 0);
+    const isH265 = br.is_h265 === 1 || br.is_bytevc1 === 1;
+    const shortSide = Math.min(width || 0, height || 0) || height || width;
+    const gearText = String(br.gear_name || '');
+    const resLabel = shortSide >= 1080 ? '1080P 原画' : shortSide >= 720 ? '720P 高清' : shortSide >= 540 ? '540P 标清' : gearText || '原画';
+    pushQuality(resLabel, br.play_addr.url_list, {
+      width,
+      height,
+      bitrate: Number(br.bit_rate) || 0,
+      codec: isH265 ? 'hevc' : 'avc',
+      codecLabel: isH265 ? 'H.265' : 'H.264',
+      size: Number(br.play_addr.data_size) || 0,
+    });
+  }
+
+  if (playAddr && Array.isArray(playAddr.url_list)) {
+    const width = Number(playAddr.width || (item.video && item.video.width) || 0);
+    const height = Number(playAddr.height || (item.video && item.video.height) || 0);
+    const shortSide = Math.min(width || 0, height || 0) || height || width;
+    const resLabel = shortSide >= 1080 ? '1080P 原画' : shortSide >= 720 ? '720P 高清' : '原生无水印原画';
+    pushQuality(resLabel, playAddr.url_list, {
+      width,
+      height,
+      bitrate: 0,
+      codec: 'avc',
+      codecLabel: 'H.264',
+      size: Number(playAddr.data_size) || 0,
+    });
+  }
+
+  // 下载视频优先最高分辨率 / 最高码率无水印原流
+  qualityCandidates.sort((a, b) => {
+    const pxDiff = b.width * b.height - a.width * a.height;
+    if (pxDiff !== 0) return pxDiff;
+    if (b.bitrate !== a.bitrate) return b.bitrate - a.bitrate;
+    return (b.codec === 'avc' ? 1 : 0) - (a.codec === 'avc' ? 1 : 0);
+  });
+  const seenQualityUrl = new Set();
+  const videoQualities = [];
+  for (const q of qualityCandidates) {
+    const primary = q.urls[0];
+    if (!primary || seenQualityUrl.has(primary)) continue;
+    seenQualityUrl.add(primary);
+    videoQualities.push({
+      id: `dy-${videoQualities.length}-${q.codec}`,
+      quality: q.label,
+      width: q.width,
+      height: q.height,
+      bandwidth: q.bitrate,
+      codec: q.codec,
+      codecLabel: q.codecLabel,
+      codecDesc: q.codec === 'hevc' ? '体积更小' : '通用兼容',
+      estimatedBytes: q.estimatedBytes,
+      urls: q.urls,
+      watermarkFree: true,
+    });
+  }
+
   const seen = new Set();
   const videoUrls = [];
   for (const candidate of rawUrls) {
@@ -118,16 +197,34 @@ function parseRouterDataFromHtml(html, fallbackId = '') {
     }
   }
 
-  const isImageNote = Array.isArray(item.images) && item.images.length > 0 && videoUrls.length === 0;
+  const rawImages = Array.isArray(item.images) ? item.images : [];
+  const imageSeen = new Set();
+  const imageUrls = [];
+  for (const img of rawImages) {
+    if (!img || typeof img !== 'object') continue;
+    const candidates = [
+      ...(Array.isArray(img.download_url_list) ? img.download_url_list : []),
+      ...(Array.isArray(img.url_list) ? img.url_list : []),
+    ];
+    const picked = candidates.map(normalizePlayUrl).find((u) => u && !imageSeen.has(u));
+    if (picked) {
+      imageSeen.add(picked);
+      imageUrls.push(picked);
+    }
+  }
+
+  const isImageNote = rawImages.length > 0 && videoUrls.length === 0;
   return {
     awemeId,
     title,
     author,
-    pic,
+    pic: pic || imageUrls[0] || '',
     duration,
     durationText: formatDuration(duration),
     pageUrl: awemeId ? `https://www.douyin.com/video/${awemeId}` : '',
     videoUrls,
+    videoQualities,
+    imageUrls,
     isImageNote,
   };
 }
@@ -155,7 +252,15 @@ async function resolveDouyinShortUrl(shortUrl, { fetchImpl = safeFetch, signal, 
 /** 请求抖音分享页并解析视频信息与播放流；支持外部注入平台 CookieJar 或浏览器兜底。 */
 async function fetchDouyinVideo(
   input,
-  { fetchImpl = safeFetch, cookieJar = null, cookieHeader = '', fallbackSniff = null, signal, onEvent = () => {} } = {},
+  {
+    fetchImpl = safeFetch,
+    cookieJar = null,
+    cookieHeader = '',
+    fallbackSniff = null,
+    allowImageNote = false,
+    signal,
+    onEvent = () => {},
+  } = {},
 ) {
   const parsed = parseDouyinInput(input);
   if (!parsed) throw new Error('未能识别这条抖音链接，请粘贴抖音分享口令或完整视频链接。');
@@ -202,6 +307,22 @@ async function fetchDouyinVideo(
         durationText: formatDuration((meta && meta.duration) || sniffed.duration || 0),
         pageUrl: `https://www.douyin.com/video/${awemeId}`,
         videoUrls: sniffed.mediaUrls,
+        videoQualities: [
+          {
+            id: 'dy-sniff-avc',
+            quality: '原生无水印原画',
+            width: 0,
+            height: 0,
+            bandwidth: 0,
+            codec: 'avc',
+            codecLabel: 'H.264',
+            codecDesc: '通用兼容',
+            estimatedBytes: 0,
+            urls: sniffed.mediaUrls,
+            watermarkFree: true,
+          },
+        ],
+        imageUrls: (meta && meta.imageUrls) || [],
         isImageNote: false,
       };
     }
@@ -212,12 +333,12 @@ async function fetchDouyinVideo(
     err.code = 'DOUYIN_AUTH_REQUIRED';
     throw err;
   }
-  if (meta.isImageNote) {
+  if (meta.isImageNote && !allowImageNote) {
     const err = new Error('这条抖音链接是图文相册作品，没有可识别的语音内容。');
     err.code = 'DOUYIN_IMAGE_ONLY';
     throw err;
   }
-  if (!meta.videoUrls.length) {
+  if (!meta.isImageNote && !meta.videoUrls.length) {
     const err = new Error('未能获取到这条抖音视频的播放流（可能受平台风控或权限限制）。可点击「抖音登录」后重试，或保存视频后拖入窗口。');
     err.code = 'DOUYIN_AUTH_REQUIRED';
     throw err;

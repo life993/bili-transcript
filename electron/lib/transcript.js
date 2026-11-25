@@ -276,8 +276,18 @@ function groupParagraphs(sentences, options) {
   return groups;
 }
 
+function findChapterIndex(chapters, timeSec) {
+  if (!Array.isArray(chapters) || !chapters.length) return -1;
+  let idx = -1;
+  for (let i = 0; i < chapters.length; i += 1) {
+    if (timeSec + 0.5 >= chapters[i].start) idx = i;
+    else break;
+  }
+  return idx;
+}
+
 /**
- * 把带时间的文本片段整理成文稿。
+ * 把带时间的文本片段整理成文稿（支持传入官方章节自动切分小节标题）。
  * @param {Array<{start:number, end:number, text:string}>} cues
  * @returns {{sentences: Array, paragraphs: string[], plainText: string, timestamped: string, srt: string, stats: object}}
  */
@@ -286,9 +296,75 @@ function buildTranscript(cues, overrides = {}) {
   const normalized = normalizeCues(cues);
   const mode = detectMode(normalized);
   const sentences = dropRepeats(mode === 'punctuate' ? punctuate(normalized, options) : mergePunctuated(normalized, options));
+
+  const validChapters =
+    overrides.useChapters !== false && Array.isArray(overrides.chapters)
+      ? overrides.chapters
+          .filter((c) => c && typeof c.title === 'string' && c.title.trim())
+          .map((c) => ({ start: Math.max(0, Number(c.start) || 0), end: Math.max(0, Number(c.end) || 0), title: c.title.trim() }))
+          .sort((a, b) => a.start - b.start)
+      : [];
+
+  let paragraphs = [];
+  let timestamped = '';
+  let usedChapters = [];
+
+  if (validChapters.length >= 2 && sentences.length) {
+    // 按章节归组句子，在每个章节内再走原有自然段落切分
+    const buckets = new Map();
+    for (const sentence of sentences) {
+      const chIdx = findChapterIndex(validChapters, sentence.start);
+      if (!buckets.has(chIdx)) buckets.set(chIdx, []);
+      buckets.get(chIdx).push(sentence);
+    }
+    const plainBlocks = [];
+    const tsBlocks = [];
+    for (const [chIdx, chSentences] of [...buckets.entries()].sort((a, b) => a[0] - b[0])) {
+      const ch = chIdx >= 0 ? validChapters[chIdx] : null;
+      const groups = groupParagraphs(chSentences, options);
+      const chParagraphs = groups.map((group) => group.map((sentence) => sentence.text).join(''));
+      if (ch) {
+        usedChapters.push(ch);
+        plainBlocks.push(`## ${ch.title}`);
+        tsBlocks.push(`## ${ch.title}`);
+      }
+      plainBlocks.push(...chParagraphs);
+      paragraphs.push(...chParagraphs);
+      tsBlocks.push(
+        ...groups.map((group) => group.map((sentence) => `${formatClock(sentence.start)} ${sentence.text}`).join('\n')),
+      );
+    }
+    timestamped = tsBlocks.join('\n\n');
+    const plainText = plainBlocks.join('\n\n');
+    const srt = sentences
+      .map(
+        (sentence, index) =>
+          `${index + 1}\n${formatSrtTime(sentence.start)} --> ${formatSrtTime(sentence.end)}\n${sentence.text}\n`,
+      )
+      .join('\n');
+    const duration = sentences.length ? sentences[sentences.length - 1].end : 0;
+    return {
+      sentences,
+      paragraphs,
+      plainText,
+      timestamped,
+      srt,
+      chapters: usedChapters,
+      stats: {
+        mode,
+        cueCount: normalized.length,
+        sentenceCount: sentences.length,
+        paragraphCount: paragraphs.length,
+        chapterCount: usedChapters.length,
+        chars: paragraphs.reduce((sum, text) => sum + text.length, 0),
+        duration,
+      },
+    };
+  }
+
   const groups = groupParagraphs(sentences, options);
-  const paragraphs = groups.map((group) => group.map((sentence) => sentence.text).join(''));
-  const timestamped = groups
+  paragraphs = groups.map((group) => group.map((sentence) => sentence.text).join(''));
+  timestamped = groups
     .map((group) => group.map((sentence) => `${formatClock(sentence.start)} ${sentence.text}`).join('\n'))
     .join('\n\n');
   const srt = sentences
@@ -304,11 +380,13 @@ function buildTranscript(cues, overrides = {}) {
     plainText: paragraphs.join('\n\n'),
     timestamped,
     srt,
+    chapters: [],
     stats: {
       mode,
       cueCount: normalized.length,
       sentenceCount: sentences.length,
       paragraphCount: paragraphs.length,
+      chapterCount: 0,
       chars: paragraphs.reduce((sum, text) => sum + text.length, 0),
       duration,
     },

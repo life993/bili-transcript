@@ -398,7 +398,7 @@
         onOpenAiSettings?.();
         return;
       }
-      const sourceText = String(getSourceText() || '').trim();
+      const sourceText = String(getSourceText(tpl) || '').trim();
       if (!sourceText) {
         onToast?.('当前文稿为空，无法进行 AI 整理');
         return;

@@ -43,11 +43,27 @@
     format: '整理文稿',
   };
   const VIEWS = ['emptyView', 'statusView', 'errorView', 'pagesView', 'resultView'];
-  const SAFE_IMAGE_HOSTS = ['hdslb.com', 'bilibili.com', 'douyinpic.com', 'bytecdn.cn', 'byteimg.com', 'pstatp.com', 'xhscdn.com', 'xhscdn.net'];
+  const SAFE_IMAGE_HOSTS = [
+    'hdslb.com',
+    'bilibili.com',
+    'douyinpic.com',
+    'bytecdn.cn',
+    'byteimg.com',
+    'pstatp.com',
+    'xhscdn.com',
+    'xhscdn.net',
+    'yximgs.com',
+    'kwimgs.com',
+    'gifshow.com',
+    'mmbiz.qpic.cn',
+    'wx.qlogo.cn',
+  ];
   const BILI_LINK_RE =
-    /(?:bilibili\.com\/(?:video|list|medialist)\/|b23\.tv\/[A-Za-z0-9]+|bili2233\.cn\/[A-Za-z0-9]+|(?<![0-9A-Za-z])BV[0-9A-Za-z]{10}(?![0-9A-Za-z]))/i;
+    /(?:bilibili\.com\/(?:video|list|medialist|watchlater)\/|space\.bilibili\.com\/\d+\/(?:lists|favlist)|b23\.tv\/[A-Za-z0-9]+|bili2233\.cn\/[A-Za-z0-9]+|(?<![0-9A-Za-z])BV[0-9A-Za-z]{10}(?![0-9A-Za-z]))/i;
   const DOUYIN_LINK_RE = /(?:v\.douyin\.com\/|(?:www\.|m\.)?(?:douyin|iesdouyin)\.com\/)/i;
   const XHS_LINK_RE = /(?:xhslink\.(?:com|cn)\/|(?:www\.)?xiaohongshu\.com\/)/i;
+  const KS_LINK_RE = /(?:(?:v|c)\.kuaishou\.com\/|(?:www\.|m\.|live\.)?(?:kuaishou|chenzhongtech)\.com\/)/i;
+  const WX_LINK_RE = /(?:mp\.weixin\.qq\.com\/s|channels\.weixin\.qq\.com\/)/i;
   const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
   const state = {
@@ -56,6 +72,8 @@
     platforms: {
       douyin: { platform: 'douyin', label: '抖音', loggedIn: false },
       xiaohongshu: { platform: 'xiaohongshu', label: '小红书', loggedIn: false },
+      kuaishou: { platform: 'kuaishou', label: '快手', loggedIn: false },
+      weixin: { platform: 'weixin', label: '视频号创作者助手', loggedIn: false },
     },
     aiPresets: {},
     aiTemplates: [],
@@ -68,6 +86,7 @@
       theme: 'system',
       modelMirror: 'mirror',
       exportDir: '',
+      knowledgeVaultDir: '',
       quickSave: false,
       includeMeta: true,
       aiPanelRatio: 0.44,
@@ -86,6 +105,7 @@
     lastRequest: null,
     pendingPages: [],
     pendingPagesInput: '',
+    pendingCollection: null,
     pendingLocalFile: '',
     steps: new Map(),
     startedAt: 0,
@@ -143,6 +163,8 @@
     errorSecondaryBtn: $('#errorSecondaryBtn'),
     retryBtn: $('#retryBtn'),
     errorActionBtn: $('#errorActionBtn'),
+    pagesHeading: $('#pagesHeading'),
+    pagesSubhead: $('#pagesSubhead'),
     pageCount: $('#pageCount'),
     pagesSelectAllBtn: $('#pagesSelectAllBtn'),
     pagesInvertBtn: $('#pagesInvertBtn'),
@@ -156,6 +178,10 @@
     platformBadge: $('#platformBadge'),
     videoTitle: $('#videoTitle'),
     videoMeta: $('#videoMeta'),
+    resultTagsRow: $('#resultTagsRow'),
+    resultTagsList: $('#resultTagsList'),
+    addTagBtn: $('#addTagBtn'),
+    tagInput: $('#tagInput'),
     pageSwitchSelect: $('#pageSwitchSelect'),
     subtitleSwitchSelect: $('#subtitleSwitchSelect'),
     openVideoBtn: $('#openVideoBtn'),
@@ -219,7 +245,23 @@
     audioDownloadSep: $('#audioDownloadSep'),
     audioDownloadWrap: $('#audioDownloadWrap'),
     audioDownloadBtn: $('#audioDownloadBtn'),
+    mediaDownloadBtnLabel: $('#mediaDownloadBtnLabel'),
     audioDownloadPopover: $('#audioDownloadPopover'),
+    mediaDownloadTabs: $('#mediaDownloadTabs'),
+    mediaTabButtons: $$('[data-media-tab]'),
+    mediaPanes: $$('[data-media-pane]'),
+    videoWatermarkText: $('#videoWatermarkText'),
+    videoRefreshStreamsBtn: $('#videoRefreshStreamsBtn'),
+    videoQualitySelect: $('#videoQualitySelect'),
+    videoQualityHint: $('#videoQualityHint'),
+    videoSliceStart: $('#videoSliceStart'),
+    videoSliceEnd: $('#videoSliceEnd'),
+    videoEmbedSubRow: $('#videoEmbedSubRow'),
+    videoEmbedSub: $('#videoEmbedSub'),
+    videoWatermarkAdvanced: $('#videoWatermarkAdvanced'),
+    videoWatermarkMode: $('#videoWatermarkMode'),
+    videoStartDownloadBtn: $('#videoStartDownloadBtn'),
+    videoStartDownloadLabel: $('#videoStartDownloadLabel'),
     audioSourceHint: $('#audioSourceHint'),
     audioPreviewNotice: $('#audioPreviewNotice'),
     audioPreviewNoticeText: $('#audioPreviewNoticeText'),
@@ -231,10 +273,64 @@
     audioSliceEnd: $('#audioSliceEnd'),
     audioStartDownloadBtn: $('#audioStartDownloadBtn'),
     audioStartDownloadLabel: $('#audioStartDownloadLabel'),
+    bundlePaneTitle: $('#bundlePaneTitle'),
+    bundlePaneHint: $('#bundlePaneHint'),
+    bundleOptVideo: $('#bundleOptVideo'),
+    bundleOptAudio: $('#bundleOptAudio'),
+    bundleOptCover: $('#bundleOptCover'),
+    bundleOptSrt: $('#bundleOptSrt'),
+    bundleOptMd: $('#bundleOptMd'),
+    bundleOptDocx: $('#bundleOptDocx'),
+    bundleOptKeyframes: $('#bundleOptKeyframes'),
+    bundleIncVideo: $('#bundleIncVideo'),
+    bundleIncAudio: $('#bundleIncAudio'),
+    bundleIncCover: $('#bundleIncCover'),
+    bundleCoverLabel: $('#bundleCoverLabel'),
+    bundleIncSrt: $('#bundleIncSrt'),
+    bundleIncMd: $('#bundleIncMd'),
+    bundleIncDocx: $('#bundleIncDocx'),
+    bundleIncKeyframes: $('#bundleIncKeyframes'),
+    imagesOnlyDownloadBtn: $('#imagesOnlyDownloadBtn'),
+    imagesOnlyBtnLabel: $('#imagesOnlyBtnLabel'),
+    bundleStartDownloadBtn: $('#bundleStartDownloadBtn'),
+    syncVaultBtn: $('#syncVaultBtn'),
+    updateDot: $('#updateDot'),
+    updateAvailableBtn: $('#updateAvailableBtn'),
     audioProgressPill: $('#audioProgressPill'),
     audioProgressFill: $('#audioProgressFill'),
     audioProgressText: $('#audioProgressText'),
     cancelAudioDownloadBtn: $('#cancelAudioDownloadBtn'),
+    quickDownloadMenuBtn: $('#quickDownloadMenuBtn'),
+    quickDownloadMenu: $('#quickDownloadMenu'),
+    quickMenuItems: $$('[data-quick-action]'),
+    quickDownloadDialog: $('#quickDownloadDialog'),
+    quickDlHeading: $('#quickDlHeading'),
+    quickDlPlatformBadge: $('#quickDlPlatformBadge'),
+    quickDlLoading: $('#quickDlLoading'),
+    quickDlError: $('#quickDlError'),
+    quickDlErrorText: $('#quickDlErrorText'),
+    quickDlErrorActions: $('#quickDlErrorActions'),
+    quickDlBody: $('#quickDlBody'),
+    quickDlCover: $('#quickDlCover'),
+    quickDlTitle: $('#quickDlTitle'),
+    quickDlMeta: $('#quickDlMeta'),
+    quickDlWmText: $('#quickDlWmText'),
+    quickDlVideoOptions: $('#quickDlVideoOptions'),
+    quickDlQualitySelect: $('#quickDlQualitySelect'),
+    quickDlSliceStart: $('#quickDlSliceStart'),
+    quickDlSliceEnd: $('#quickDlSliceEnd'),
+    quickDlAudioOptions: $('#quickDlAudioOptions'),
+    quickDlAudioFmtButtons: $$('[data-quick-audio-fmt]'),
+    quickDlM4aTag: $('#quickDlM4aTag'),
+    quickDlImagesOptions: $('#quickDlImagesOptions'),
+    quickDlImagesHint: $('#quickDlImagesHint'),
+    quickDlProgressWrap: $('#quickDlProgressWrap'),
+    quickDlProgressFill: $('#quickDlProgressFill'),
+    quickDlProgressText: $('#quickDlProgressText'),
+    quickDlCancelTaskBtn: $('#quickDlCancelTaskBtn'),
+    quickDlToTranscriptBtn: $('#quickDlToTranscriptBtn'),
+    quickDlStartBtn: $('#quickDlStartBtn'),
+    quickDlStartLabel: $('#quickDlStartLabel'),
     exportButtons: $$('.export-bar [data-format]'),
     fontSize: $('#fontSize'),
     drawerBackdrop: $('#drawerBackdrop'),
@@ -293,6 +389,8 @@
     quickSaveToggle: $('#quickSaveToggle'),
     exportDirText: $('#exportDirText'),
     pickExportDirBtn: $('#pickExportDirBtn'),
+    knowledgeVaultText: $('#knowledgeVaultText'),
+    pickKnowledgeVaultBtn: $('#pickKnowledgeVaultBtn'),
     storageStatsText: $('#storageStatsText'),
     openDataDirBtn: $('#openDataDirBtn'),
     accBiliStatus: $('#accBiliStatus'),
@@ -304,6 +402,12 @@
     accXhsStatus: $('#accXhsStatus'),
     accXhsLoginBtn: $('#accXhsLoginBtn'),
     accXhsLogoutBtn: $('#accXhsLogoutBtn'),
+    accKsStatus: $('#accKsStatus'),
+    accKsLoginBtn: $('#accKsLoginBtn'),
+    accKsLogoutBtn: $('#accKsLogoutBtn'),
+    accWxStatus: $('#accWxStatus'),
+    accWxLoginBtn: $('#accWxLoginBtn'),
+    accWxLogoutBtn: $('#accWxLogoutBtn'),
     aiPresetSelect: $('#aiPresetSelect'),
     aiBaseUrlInput: $('#aiBaseUrlInput'),
     aiProtocolHint: $('#aiProtocolHint'),
@@ -382,6 +486,8 @@
   function detectClipboardPlatform(text) {
     if (DOUYIN_LINK_RE.test(text)) return '抖音';
     if (XHS_LINK_RE.test(text)) return '小红书';
+    if (KS_LINK_RE.test(text)) return '快手';
+    if (WX_LINK_RE.test(text)) return '微信';
     if (BILI_LINK_RE.test(text)) return 'B 站';
     return '';
   }
@@ -492,6 +598,12 @@
       } else if (plat === '小红书') {
         text = '小红书';
         cls = 'is-xiaohongshu';
+      } else if (plat === '快手') {
+        text = '快手';
+        cls = 'is-kuaishou';
+      } else if (plat === '微信') {
+        text = '微信';
+        cls = 'is-weixin';
       } else if (plat === 'B 站') {
         text = 'B 站';
         cls = 'is-bilibili';
@@ -622,7 +734,12 @@
     api,
     getAiSettings: () => state.settings.ai,
     getBuiltinTemplates: () => state.aiTemplates,
-    getSourceText: () => state.buffers[state.tab],
+    getSourceText: (tpl) => {
+      if (tpl && tpl.id === 'bilingual-srt' && state.result && state.result.transcript && state.result.transcript.srt) {
+        return state.result.transcript.srt;
+      }
+      return state.buffers[state.tab];
+    },
     getCurrentTitle: () => (state.result && state.result.video && state.result.video.title) || '视频文稿',
     getCurrentHistoryId: () => state.historyId,
     onApplyToEditor: (nextText) => {
@@ -937,7 +1054,14 @@
       return;
     }
     const result = payload.result;
+    if (result.needsCollectionChoice && result.collection) {
+      state.pendingCollection = result.collection;
+      renderCollection(result.collection);
+      setView('pagesView');
+      return;
+    }
     if (result.needsPage) {
+      state.pendingCollection = null;
       state.pendingPagesInput = (result.video && result.video.url) || el.input.value.trim();
       renderPages(result);
       setView('pagesView');
@@ -1071,48 +1195,70 @@
   function syncPagesSelectionUi() {
     const checked = $$('#pageList input[type="checkbox"]:checked');
     const n = checked.length;
-    el.pagesSelectedHint.textContent = n ? `已选中 ${n} 个分 P` : '请至少选择一个分 P';
+    const isCol = Boolean(state.pendingCollection);
+    const unit = isCol ? '个视频' : '个分 P';
+    el.pagesSelectedHint.textContent = n ? `已选中 ${n} ${unit}` : `请至少选择一${isCol ? '个视频' : '个分 P'}`;
     el.extractPageBtn.disabled = n === 0;
     if (n >= 2) {
       el.extractPagesBatchBtn.hidden = true;
-      el.extractPageBtn.textContent = `批量提取已选 ${n} 个分 P`;
+      el.extractPageBtn.textContent = `批量提取已选 ${n} ${unit}`;
     } else {
       el.extractPagesBatchBtn.hidden = n === 0;
-      el.extractPageBtn.textContent = '提取选中的分 P';
+      el.extractPageBtn.textContent = isCol ? '提取选中的视频' : '提取选中的分 P';
     }
   }
 
   function renderPageListItems(filter = '') {
     const keyword = filter.trim().toLowerCase();
-    const pages = keyword
-      ? state.pendingPages.filter((p) => `p${p.page} ${p.part}`.toLowerCase().includes(keyword))
-      : state.pendingPages;
+    const isCol = Boolean(state.pendingCollection);
+    const list = isCol ? state.pendingCollection.items || [] : state.pendingPages;
+    const matched = keyword
+      ? list.filter((item) =>
+          isCol
+            ? `${item.index} ${item.title} ${item.author || ''} ${item.bvid || ''}`.toLowerCase().includes(keyword)
+            : `p${item.page} ${item.part}`.toLowerCase().includes(keyword),
+        )
+      : list;
     const fragment = document.createDocumentFragment();
-    pages.forEach((page, index) => {
+    matched.forEach((item, index) => {
       const label = document.createElement('label');
       label.className = 'page-option';
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.name = 'page';
-      input.value = String(page.page);
-      input.dataset.part = page.part;
-      input.checked = index === 0;
+      if (isCol) {
+        input.value = item.url || item.bvid;
+        input.dataset.part = item.title;
+        input.checked = index < 5;
+      } else {
+        input.value = String(item.page);
+        input.dataset.part = item.part;
+        input.checked = index === 0;
+      }
       input.addEventListener('change', syncPagesSelectionUi);
       const name = document.createElement('span');
       name.className = 'page-name';
-      name.textContent = `P${page.page}  ${page.part}`;
-      name.title = page.part;
+      name.textContent = isCol ? `${item.index}. ${item.title}${item.author ? ` · ${item.author}` : ''}` : `P${item.page}  ${item.part}`;
+      name.title = isCol ? item.title : item.part;
       const duration = document.createElement('span');
       duration.className = 'muted small';
-      duration.textContent = page.durationText || '';
+      duration.textContent = item.durationText || '';
       label.append(input, name, duration);
-      label.addEventListener('dblclick', () => start(page.page));
+      label.addEventListener('dblclick', () => {
+        if (isCol) {
+          el.input.value = item.url || item.bvid;
+          syncClearButton();
+          start(null);
+        } else {
+          start(item.page);
+        }
+      });
       fragment.append(label);
     });
-    if (!pages.length) {
+    if (!matched.length) {
       const empty = document.createElement('div');
       empty.className = 'history-empty';
-      empty.textContent = '没有匹配的分 P';
+      empty.textContent = isCol ? '没有匹配的视频' : '没有匹配的分 P';
       fragment.append(empty);
     }
     el.pageList.replaceChildren(fragment);
@@ -1121,10 +1267,32 @@
 
   function renderPages(result) {
     const pages = (result.video && result.video.pages) || [];
+    state.pendingCollection = null;
     state.pendingPages = pages;
-    el.pageCount.textContent = String(pages.length);
+    if (el.pagesHeading) {
+      el.pagesHeading.textContent = `这个视频有 ${pages.length} 个分 P`;
+    }
+    if (el.pagesSubhead) {
+      el.pagesSubhead.textContent = '单选可直接提取（或双击），多选可一键加入批量队列并合并导出。';
+    }
+    el.pageSearch.placeholder = '筛选分 P 标题…';
     el.pageSearch.value = '';
     el.pageSearch.hidden = pages.length <= 8;
+    renderPageListItems('');
+  }
+
+  function renderCollection(collection) {
+    const items = Array.isArray(collection.items) ? collection.items : [];
+    const kindLabel = collection.kind === 'fav' ? '收藏夹' : collection.kind === 'watchlater' ? '稍后再看' : '合集';
+    if (el.pagesHeading) {
+      el.pagesHeading.textContent = `${kindLabel}「${collection.title || 'B 站列表'}」共 ${items.length} 个视频`;
+    }
+    if (el.pagesSubhead) {
+      el.pagesSubhead.textContent = '勾选需要的视频一键加入批量提取队列，或双击单条直接提取文稿。';
+    }
+    el.pageSearch.placeholder = '按标题 / UP 主筛选视频…';
+    el.pageSearch.value = '';
+    el.pageSearch.hidden = items.length <= 6;
     renderPageListItems('');
   }
 
@@ -1135,6 +1303,9 @@
     if (result.source === 'douyin') return `抖音本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
     if (result.source === 'xiaohongshu') return `小红书本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
     if (result.source === 'xhs-note') return '小红书图文笔记';
+    if (result.source === 'kuaishou') return `快手本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
+    if (result.source === 'weixin-article') return '微信公众号文章';
+    if (result.source === 'weixin') return `微信本地识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
     if (result.source === 'whisper') return `本地语音识别${result.modelLabel ? ` · ${result.modelLabel}` : ''}`;
     const lan = result.subtitle && result.subtitle.lanDoc ? ` · ${result.subtitle.lanDoc}` : '';
     return `B 站字幕${lan}`;
@@ -1145,6 +1316,8 @@
       bilibili: { text: 'B 站', cls: '' },
       douyin: { text: '抖音', cls: 'is-douyin' },
       xiaohongshu: { text: '小红书', cls: 'is-xiaohongshu' },
+      kuaishou: { text: '快手', cls: 'is-kuaishou' },
+      weixin: { text: '微信', cls: 'is-weixin' },
       local: { text: '本地', cls: 'is-local' },
     };
     const key = result.platform || (result.source === 'local' ? 'local' : 'bilibili');
@@ -1263,6 +1436,7 @@
     }
 
     renderInlineSelectors(result);
+    renderResultTags();
     renderEditor();
     renderHistory();
     playerCtrl.load(result);
@@ -1270,19 +1444,153 @@
     setView('resultView');
   }
 
-  /* ── 结果页全平台原声音频下载 ─────────────────── */
+  function getCurrentHistoryTags() {
+    if (!state.historyId) return [];
+    const hit = state.history.find((item) => item.id === state.historyId);
+    return hit && Array.isArray(hit.tags) ? hit.tags : [];
+  }
 
+  function renderResultTags() {
+    if (!el.resultTagsRow || !el.resultTagsList) return;
+    if (!state.historyId) {
+      el.resultTagsRow.hidden = true;
+      return;
+    }
+    el.resultTagsRow.hidden = false;
+    const tags = getCurrentHistoryTags();
+    const frag = document.createDocumentFragment();
+    for (const tag of tags) {
+      const chip = document.createElement('span');
+      chip.className = 'kb-tag';
+      const label = document.createElement('span');
+      label.textContent = `#${tag}`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'kb-tag-del';
+      del.title = `移除标签 ${tag}`;
+      del.setAttribute('aria-label', `移除标签 ${tag}`);
+      del.textContent = '×';
+      del.addEventListener('click', async () => {
+        const next = getCurrentHistoryTags().filter((t) => t !== tag);
+        await api.updateHistoryTags({ id: state.historyId, tags: next });
+      });
+      chip.append(label, del);
+      frag.append(chip);
+    }
+    el.resultTagsList.replaceChildren(frag);
+  }
+
+  async function commitInlineTag() {
+    if (!el.tagInput || el.tagInput.hidden) return;
+    const raw = el.tagInput.value.trim();
+    el.tagInput.value = '';
+    el.tagInput.hidden = true;
+    if (el.addTagBtn) el.addTagBtn.hidden = false;
+    if (!raw || !state.historyId) return;
+    const incoming = raw
+      .split(/[,，\s]+/)
+      .map((s) => s.replace(/^#+/, '').trim())
+      .filter(Boolean);
+    if (!incoming.length) return;
+    const merged = [...new Set([...getCurrentHistoryTags(), ...incoming])].slice(0, 12);
+    const reply = await api.updateHistoryTags({ id: state.historyId, tags: merged });
+    if (reply && reply.ok) renderResultTags();
+  }
+
+  /* ── 结果页全平台媒体下载中心 & 首页快捷下载 ───── */
+
+  let selectedMediaTab = 'video';
   let selectedAudioFormat = 'mp3';
   let audioDownloading = false;
-  let audioDownloadMeta = { supported: false, hint: '', m4aTag: '更小更保真', m4aHint: '' };
+  let audioDownloadMeta = {
+    supported: false,
+    supportsVideo: false,
+    supportsAudio: false,
+    supportsImages: false,
+    isImageOnly: false,
+    imageCount: 0,
+    watermarkFreeLabel: '',
+    hint: '',
+    m4aTag: '更小更保真',
+    m4aHint: '',
+  };
+  let resultProbeState = { resultKey: '', loading: false, data: null };
+  let quickDlState = {
+    action: 'video',
+    input: '',
+    audioFormat: 'mp3',
+    probed: null,
+    downloading: false,
+  };
+
+  function getWatermarkRemovalSpec(mode) {
+    switch (String(mode || 'none')) {
+      case 'crop-bottom':
+        return { mode: 'crop', bottom: 0.08 };
+      case 'crop-top':
+        return { mode: 'crop', top: 0.08 };
+      case 'delogo-tr':
+        return { mode: 'delogo', x: 0.78, y: 0.03, w: 0.19, h: 0.09 };
+      case 'delogo-tl':
+        return { mode: 'delogo', x: 0.03, y: 0.03, w: 0.19, h: 0.09 };
+      case 'delogo-br':
+        return { mode: 'delogo', x: 0.78, y: 0.87, w: 0.19, h: 0.09 };
+      default:
+        return null;
+    }
+  }
+
+  function formatSpeedText(bytesPerSec) {
+    const rate = Number(bytesPerSec) || 0;
+    if (rate <= 0) return '';
+    if (rate >= 1024 * 1024) return ` · ${(rate / (1024 * 1024)).toFixed(1)} MB/s`;
+    if (rate >= 1024) return ` · ${Math.round(rate / 1024)} KB/s`;
+    return '';
+  }
 
   function describeAudioSource(result) {
-    if (!result || typeof result !== 'object' || result.source === 'xhs-note') {
-      return { supported: false, hint: '', m4aTag: '更小更保真', m4aHint: '' };
+    if (!result || typeof result !== 'object') {
+      return {
+        supported: false,
+        supportsVideo: false,
+        supportsAudio: false,
+        supportsImages: false,
+        isImageOnly: false,
+        imageCount: 0,
+        watermarkFreeLabel: '',
+        hint: '',
+        m4aTag: '更小更保真',
+        m4aHint: '',
+      };
+    }
+    const coverUrl = (result.video && result.video.pic) || '';
+    const rawImages = Array.isArray(result.images) ? result.images.filter(Boolean) : [];
+    if (result.source === 'xhs-note' || result.source === 'weixin-article') {
+      const count = rawImages.length || (coverUrl ? 1 : 0);
+      return {
+        supported: true,
+        supportsVideo: false,
+        supportsAudio: false,
+        supportsImages: count > 0 || Boolean(result.pageUrl || (result.video && result.video.url)),
+        isImageOnly: true,
+        imageCount: count,
+        watermarkFreeLabel: result.source === 'weixin-article' ? '公众号高清配图' : '小红书原生无水印原图',
+        hint: '纯图文内容不包含音频轨',
+        m4aTag: '更小更保真',
+        m4aHint: '',
+      };
     }
     if (result.source === 'local') {
+      const lp = String(result.localPath || '');
+      const isAudioOnly = /\.(mp3|m4a|wav|flac|aac|ogg)$/i.test(lp);
       return {
-        supported: Boolean(result.localPath),
+        supported: Boolean(lp),
+        supportsVideo: Boolean(lp) && !isAudioOnly,
+        supportsAudio: Boolean(lp),
+        supportsImages: false,
+        isImageOnly: false,
+        imageCount: 0,
+        watermarkFreeLabel: '本地源文件 · 无损切片与封装',
         hint: '来源：本地源音视频文件',
         m4aTag: 'AAC 高保真',
         m4aHint: '192 kbps AAC 编码，体积比 MP3 更小、音质更保真',
@@ -1290,29 +1598,183 @@
     }
     const platform = result.platform || (result.source === 'douyin' || result.source === 'xiaohongshu' ? result.source : 'bilibili');
     if (platform === 'douyin') {
+      const ok = Boolean(result.pageUrl || (result.video && result.video.url));
       return {
-        supported: Boolean(result.pageUrl || (result.video && result.video.url)),
+        supported: ok,
+        supportsVideo: ok,
+        supportsAudio: ok,
+        supportsImages: Boolean(coverUrl) || rawImages.length > 0,
+        isImageOnly: false,
+        imageCount: rawImages.length || (coverUrl ? 1 : 0),
+        watermarkFreeLabel: '抖音原生无水印源流 · 100% 原始画质',
         hint: '来源：抖音原视频音轨（按需拉取提取）',
         m4aTag: 'AAC 高保真',
         m4aHint: '192 kbps AAC 编码，体积比 MP3 更小、音质更保真',
       };
     }
     if (platform === 'xiaohongshu') {
+      const ok = Boolean(result.pageUrl || (result.video && result.video.url));
       return {
-        supported: Boolean(result.pageUrl || (result.video && result.video.url)),
+        supported: ok,
+        supportsVideo: ok,
+        supportsAudio: ok,
+        supportsImages: Boolean(coverUrl) || rawImages.length > 0,
+        isImageOnly: false,
+        imageCount: rawImages.length || (coverUrl ? 1 : 0),
+        watermarkFreeLabel: '小红书原生无水印源流 · 100% 原始画质',
         hint: '来源：小红书原视频音轨（按需拉取提取）',
+        m4aTag: 'AAC 高保真',
+        m4aHint: '192 kbps AAC 编码，体积比 MP3 更小、音质更保真',
+      };
+    }
+    if (platform === 'kuaishou') {
+      const ok = Boolean(result.pageUrl || (result.video && result.video.url));
+      return {
+        supported: ok,
+        supportsVideo: ok,
+        supportsAudio: ok,
+        supportsImages: Boolean(coverUrl) || rawImages.length > 0,
+        isImageOnly: false,
+        imageCount: rawImages.length || (coverUrl ? 1 : 0),
+        watermarkFreeLabel: '快手原生无水印源流 · 100% 原始画质',
+        hint: '来源：快手原视频音轨（按需拉取提取）',
+        m4aTag: 'AAC 高保真',
+        m4aHint: '192 kbps AAC 编码，体积比 MP3 更小、音质更保真',
+      };
+    }
+    if (platform === 'weixin') {
+      const ok = Boolean(result.pageUrl || (result.video && result.video.url));
+      return {
+        supported: ok,
+        supportsVideo: ok,
+        supportsAudio: ok,
+        supportsImages: Boolean(coverUrl) || rawImages.length > 0,
+        isImageOnly: false,
+        imageCount: rawImages.length || (coverUrl ? 1 : 0),
+        watermarkFreeLabel: '微信原画媒体流',
+        hint: '来源：微信音视频轨（按需拉取提取）',
         m4aTag: 'AAC 高保真',
         m4aHint: '192 kbps AAC 编码，体积比 MP3 更小、音质更保真',
       };
     }
     const v = result.video || {};
     const cid = Number((result.page && result.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
+    const ok = Boolean((v.bvid || Number(v.aid) > 0) && cid > 0);
     return {
-      supported: Boolean((v.bvid || Number(v.aid) > 0) && cid > 0),
+      supported: ok,
+      supportsVideo: ok,
+      supportsAudio: ok,
+      supportsImages: Boolean(coverUrl),
+      isImageOnly: false,
+      imageCount: coverUrl ? 1 : 0,
+      watermarkFreeLabel: 'B 站原生无水印原流 · 零重编码封装',
       hint: '来源：B 站高音质音轨（192K / 132K 优先）',
       m4aTag: '优先无损直出',
       m4aHint: '完整下载时优先无损高速封装原音轨，零二次压缩损耗',
     };
+  }
+
+  function populateQualitySelect(selectEl, qualities = [], placeholder = '原生无水印最高画质（自动选择）') {
+    if (!selectEl) return;
+    const frag = document.createDocumentFragment();
+    if (!Array.isArray(qualities) || !qualities.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = placeholder;
+      frag.append(opt);
+      selectEl.replaceChildren(frag);
+      return;
+    }
+    for (const q of qualities) {
+      const opt = document.createElement('option');
+      opt.value = q.id || '';
+      opt.textContent = q.label || `${q.quality || '原画'} · ${q.codecLabel || 'H.264'}`;
+      frag.append(opt);
+    }
+    selectEl.replaceChildren(frag);
+  }
+
+  function getResultProbeKey(result) {
+    if (!result) return '';
+    const v = result.video || {};
+    const cid = (result.page && result.page.cid) || 0;
+    return `${result.source || ''}|${v.bvid || v.aid || result.localPath || result.pageUrl || ''}|${cid}`;
+  }
+
+  function selectMediaTab(tab) {
+    const allowed = ['video', 'audio', 'bundle'];
+    let target = allowed.includes(tab) ? tab : 'video';
+    if (audioDownloadMeta.isImageOnly) target = 'bundle';
+    else if (target === 'video' && !audioDownloadMeta.supportsVideo) target = audioDownloadMeta.supportsAudio ? 'audio' : 'bundle';
+    else if (target === 'audio' && !audioDownloadMeta.supportsAudio) target = 'bundle';
+    selectedMediaTab = target;
+    for (const btn of el.mediaTabButtons) {
+      const active = btn.dataset.mediaTab === selectedMediaTab;
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    for (const pane of el.mediaPanes) {
+      pane.hidden = pane.dataset.mediaPane !== selectedMediaTab;
+    }
+  }
+
+  async function probeCurrentResultStreams(force = false) {
+    if (!state.result || !audioDownloadMeta.supportsVideo) return;
+    const key = getResultProbeKey(state.result);
+    if (!force && resultProbeState.resultKey === key && (resultProbeState.data || resultProbeState.loading)) return;
+    resultProbeState = { resultKey: key, loading: true, data: null };
+    populateQualitySelect(el.videoQualitySelect, [], '正在探测可用无水印画质…');
+    if (el.videoQualityHint) el.videoQualityHint.textContent = '正在获取清晰度与编码列表…';
+    try {
+      const reply = await api.probeDownloadOptions({ historyId: state.historyId });
+      if (getResultProbeKey(state.result) !== key) return;
+      if (reply && reply.ok) {
+        resultProbeState = { resultKey: key, loading: false, data: reply };
+        if (el.videoWatermarkText && reply.watermarkFreeLabel) {
+          el.videoWatermarkText.textContent = reply.watermarkFreeLabel;
+        }
+        populateQualitySelect(el.videoQualitySelect, reply.videoQualities || [], '原生无水印最高画质');
+        if (el.videoQualityHint) {
+          const count = Array.isArray(reply.videoQualities) ? reply.videoQualities.length : 0;
+          el.videoQualityHint.textContent = count > 1
+            ? `已探测到 ${count} 档无水印原流，默认优先 H.264 通用兼容流`
+            : '默认无损封装 MP4，保留 100% 原始画质与高音质原声';
+        }
+        if (reply.previewMeta && reply.previewMeta.isPreview) {
+          const dur = reply.previewMeta.streamDurationSec > 0 ? `前 ${formatSecBrief(reply.previewMeta.streamDurationSec)} ` : '';
+          renderAudioPreviewNotice({
+            text: `当前账号仅获取到${dur}试看片段，扫码登录有权限账号后可下载完整视频与原声。`,
+            actions: [{ label: '扫码登录 B 站', primary: true, run: openLogin }],
+          });
+        }
+      } else {
+        resultProbeState = { resultKey: key, loading: false, data: null };
+        populateQualitySelect(el.videoQualitySelect, [], '自动选择最高画质（下载时获取）');
+        if (el.videoQualityHint) {
+          el.videoQualityHint.textContent = (reply && reply.error && reply.error.message) || '点击下方按钮将自动拉取最高无水印画质';
+        }
+      }
+    } catch {
+      resultProbeState = { resultKey: key, loading: false, data: null };
+      populateQualitySelect(el.videoQualitySelect, [], '自动选择最高画质（下载时获取）');
+    }
+  }
+
+  function closeQuickDownloadMenu() {
+    if (!el.quickDownloadMenu || el.quickDownloadMenu.hidden) return;
+    el.quickDownloadMenu.hidden = true;
+    if (el.quickDownloadMenuBtn) el.quickDownloadMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleQuickDownloadMenu() {
+    if (!el.quickDownloadMenu) return;
+    const nextOpen = el.quickDownloadMenu.hidden;
+    if (nextOpen) {
+      closeExtractOptions();
+      closeAudioDownloadPopover();
+    }
+    el.quickDownloadMenu.hidden = !nextOpen;
+    if (el.quickDownloadMenuBtn) el.quickDownloadMenuBtn.setAttribute('aria-expanded', String(nextOpen));
   }
 
   function closeAudioDownloadPopover() {
@@ -1324,9 +1786,19 @@
   function toggleAudioDownloadPopover() {
     if (!el.audioDownloadPopover || audioDownloading) return;
     const nextOpen = el.audioDownloadPopover.hidden;
-    if (nextOpen) closeExtractOptions();
+    if (nextOpen) {
+      closeExtractOptions();
+      closeQuickDownloadMenu();
+      probeCurrentResultStreams(false);
+    }
     el.audioDownloadPopover.hidden = !nextOpen;
     if (el.audioDownloadBtn) el.audioDownloadBtn.setAttribute('aria-expanded', String(nextOpen));
+  }
+
+  function syncVideoDownloadButtonLabel() {
+    if (!el.videoStartDownloadLabel) return;
+    const wmMode = el.videoWatermarkMode ? el.videoWatermarkMode.value : 'none';
+    el.videoStartDownloadLabel.textContent = wmMode && wmMode !== 'none' ? '重编码并保存 MP4' : '保存无水印 MP4';
   }
 
   function selectAudioFormat(format) {
@@ -1379,27 +1851,85 @@
     const loggedIn = Boolean(state.user && state.user.isLogin);
     if (loggedIn) {
       return {
-        text: `该视频为${kind}内容，下载时将使用当前已登录 B 站账号拉取音轨；若账号未开通权限，B 站仅下发试看片段。`,
+        text: `该视频为${kind}内容，下载时将使用当前已登录 B 站账号拉取媒体流；若账号未开通权限，B 站仅下发试看片段。`,
         actions: [],
       };
     }
     return {
-      text: `该视频为${kind}内容，未登录或未充电时 B 站仅下发前几分钟试看音频。`,
+      text: `该视频为${kind}内容，未登录或未充电时 B 站仅下发前几分钟试看片段。`,
       actions: [{ label: '扫码登录 B 站', primary: true, run: openLogin }],
     };
   }
 
+  function setBundleOptionEnabled(wrapEl, checkboxEl, enabled, defaultChecked) {
+    if (wrapEl) wrapEl.classList.toggle('is-disabled', !enabled);
+    if (checkboxEl) {
+      checkboxEl.disabled = !enabled;
+      checkboxEl.checked = enabled ? Boolean(defaultChecked) : false;
+    }
+  }
+
   function syncAudioDownloadUi(result) {
     audioDownloadMeta = describeAudioSource(result);
+    resultProbeState = { resultKey: '', loading: false, data: null };
     const show = Boolean(audioDownloadMeta.supported);
     if (el.audioDownloadSep) el.audioDownloadSep.hidden = !show;
     if (el.audioDownloadWrap) el.audioDownloadWrap.hidden = !show;
+    if (el.mediaDownloadBtnLabel) {
+      el.mediaDownloadBtnLabel.textContent = audioDownloadMeta.isImageOnly ? '下载原图' : '下载媒体';
+    }
+    if (el.mediaDownloadTabs) {
+      el.mediaDownloadTabs.hidden = audioDownloadMeta.isImageOnly;
+      for (const btn of el.mediaTabButtons) {
+        const key = btn.dataset.mediaTab;
+        if (key === 'video') btn.disabled = !audioDownloadMeta.supportsVideo;
+        else if (key === 'audio') btn.disabled = !audioDownloadMeta.supportsAudio;
+        else btn.disabled = false;
+      }
+    }
+    if (el.videoWatermarkText) {
+      el.videoWatermarkText.textContent = audioDownloadMeta.watermarkFreeLabel || '原生无水印原流 · 零重编码封装';
+    }
+    populateQualitySelect(el.videoQualitySelect, [], '展开面板自动探测可用画质');
+    if (el.videoQualityHint) {
+      el.videoQualityHint.textContent = '默认无损封装 MP4，保留 100% 原始画质与高音质原声';
+    }
+    if (el.videoSliceStart) el.videoSliceStart.value = '';
+    if (el.videoSliceEnd) el.videoSliceEnd.value = '';
+    if (el.videoWatermarkMode) el.videoWatermarkMode.value = 'none';
+    if (el.videoWatermarkAdvanced) el.videoWatermarkAdvanced.open = false;
+    syncVideoDownloadButtonLabel();
+
+    const hasSrt = Boolean(result && result.transcript && String(result.transcript.srt || '').trim());
+    if (el.videoEmbedSubRow) el.videoEmbedSubRow.hidden = !hasSrt;
+    if (el.videoEmbedSub) el.videoEmbedSub.checked = false;
+
     if (el.audioSourceHint) el.audioSourceHint.textContent = audioDownloadMeta.hint || '按需拉取原声并保存至本地';
     if (el.audioM4aTag) el.audioM4aTag.textContent = audioDownloadMeta.m4aTag || '更小更保真';
     renderAudioPreviewNotice(show ? buildStaticAudioAccessNotice(result) : null);
     if (el.audioSliceStart) el.audioSliceStart.value = '';
     if (el.audioSliceEnd) el.audioSliceEnd.value = '';
     selectAudioFormat(selectedAudioFormat);
+
+    // 同步素材包选项状态
+    const imgCount = audioDownloadMeta.imageCount || 0;
+    if (el.bundlePaneTitle) el.bundlePaneTitle.textContent = audioDownloadMeta.isImageOnly ? '无水印原图与素材包' : '一键素材包';
+    if (el.bundleCoverLabel) {
+      el.bundleCoverLabel.textContent = imgCount > 1 ? `全部无水印原图（${imgCount} 张）` : '高清封面原图';
+    }
+    if (el.imagesOnlyDownloadBtn) el.imagesOnlyDownloadBtn.hidden = !audioDownloadMeta.supportsImages;
+    if (el.imagesOnlyBtnLabel) {
+      el.imagesOnlyBtnLabel.textContent = imgCount > 1 ? `仅存原图 (${imgCount})` : '仅存封面';
+    }
+    setBundleOptionEnabled(el.bundleOptVideo, el.bundleIncVideo, audioDownloadMeta.supportsVideo, audioDownloadMeta.supportsVideo);
+    setBundleOptionEnabled(el.bundleOptAudio, el.bundleIncAudio, audioDownloadMeta.supportsAudio, audioDownloadMeta.supportsAudio);
+    setBundleOptionEnabled(el.bundleOptCover, el.bundleIncCover, audioDownloadMeta.supportsImages, audioDownloadMeta.supportsImages);
+    setBundleOptionEnabled(el.bundleOptSrt, el.bundleIncSrt, hasSrt, hasSrt);
+    setBundleOptionEnabled(el.bundleOptMd, el.bundleIncMd, true, true);
+    setBundleOptionEnabled(el.bundleOptDocx, el.bundleIncDocx, true, false);
+    setBundleOptionEnabled(el.bundleOptKeyframes, el.bundleIncKeyframes, audioDownloadMeta.supportsVideo, false);
+
+    selectMediaTab(audioDownloadMeta.isImageOnly ? 'bundle' : audioDownloadMeta.supportsVideo ? 'video' : 'audio');
     if (!audioDownloading) closeAudioDownloadPopover();
   }
 
@@ -1412,16 +1942,423 @@
   }
 
   function handleAudioDownloadProgress(progress) {
-    if (!audioDownloading || !progress) return;
+    if (!progress) return;
     const pct = Number.isFinite(progress.percent) ? Math.max(0, Math.min(100, Math.round(progress.percent))) : 0;
-    const fmt = String(progress.format || selectedAudioFormat || 'mp3').toUpperCase();
-    let label = `处理中 ${pct}%`;
-    if (progress.phase === 'resolve') label = '解析音轨…';
-    else if (progress.phase === 'download') label = `下载音频 ${pct}%`;
-    else if (progress.phase === 'convert') label = `转码 ${fmt} ${pct}%`;
-    else if (progress.phase === 'done') label = '即将完成…';
-    if (el.audioProgressText) el.audioProgressText.textContent = label;
-    if (el.audioProgressFill) el.audioProgressFill.style.width = `${pct}%`;
+    const speed = formatSpeedText(progress.bytesPerSec);
+    let label = progress.label || `处理中 ${pct}%`;
+    if (progress.kind === 'video') {
+      if (progress.phase === 'resolve') label = '解析视频流…';
+      else if (progress.phase === 'download') label = `下载视频 ${pct}%${speed}`;
+      else if (progress.phase === 'mux') label = `无损封装 ${pct}%`;
+      else if (progress.phase === 'encode') label = `去角标重编码 ${pct}%`;
+      else if (progress.phase === 'done') label = '即将完成…';
+    } else if (progress.kind === 'images') {
+      label = progress.total ? `保存原图 ${progress.current || 0}/${progress.total}` : `保存原图 ${pct}%`;
+    } else if (progress.kind === 'bundle') {
+      label = progress.label ? `${progress.label} ${pct}%` : `打包素材 ${pct}%`;
+    } else {
+      const fmt = String(progress.format || selectedAudioFormat || 'mp3').toUpperCase();
+      if (progress.phase === 'resolve') label = '解析音轨…';
+      else if (progress.phase === 'download') label = `下载音频 ${pct}%${speed}`;
+      else if (progress.phase === 'convert') label = `转码 ${fmt} ${pct}%`;
+      else if (progress.phase === 'done') label = '即将完成…';
+    }
+
+    if (quickDlState.downloading) {
+      if (el.quickDlProgressText) el.quickDlProgressText.textContent = label;
+      if (el.quickDlProgressFill) el.quickDlProgressFill.style.width = `${pct}%`;
+    }
+    if (audioDownloading) {
+      if (el.audioProgressText) el.audioProgressText.textContent = label;
+      if (el.audioProgressFill) el.audioProgressFill.style.width = `${pct}%`;
+    }
+  }
+
+  async function startResultVideoDownload({ allowPreview = false } = {}) {
+    if (audioDownloading || !state.result) return;
+    const rawStart = el.videoSliceStart ? el.videoSliceStart.value.trim() : '';
+    const rawEnd = el.videoSliceEnd ? el.videoSliceEnd.value.trim() : '';
+    const startSec = rawStart ? parseTimeText(rawStart) : 0;
+    const endSec = rawEnd ? parseTimeText(rawEnd) : 0;
+    if (startSec === null || endSec === null) {
+      toast('时间格式不对，请输入如 01:20 或 90（秒）', null, { isError: true });
+      return;
+    }
+    if (endSec > 0 && endSec <= startSec) {
+      toast('结束时间必须大于起始时间', null, { isError: true });
+      return;
+    }
+
+    const qualityId = el.videoQualitySelect ? el.videoQualitySelect.value : '';
+    const embedSubtitle = Boolean(el.videoEmbedSub && !el.videoEmbedSubRow.hidden && el.videoEmbedSub.checked);
+    const watermarkRemoval = getWatermarkRemovalSpec(el.videoWatermarkMode ? el.videoWatermarkMode.value : 'none');
+
+    closeAudioDownloadPopover();
+    hideToast();
+    setAudioDownloadingState(true, '准备无损视频…', 4);
+    try {
+      const reply = await api.downloadVideo({
+        historyId: state.historyId,
+        probeToken: (resultProbeState.data && resultProbeState.data.probeToken) || '',
+        qualityId,
+        startSec,
+        endSec,
+        embedSubtitle,
+        srtText: embedSubtitle && state.result && state.result.aiOutputs && state.result.aiOutputs['bilingual-srt']
+          ? state.result.aiOutputs['bilingual-srt'].text
+          : '',
+        watermarkRemoval,
+        allowPreview,
+      });
+      if (reply.ok) {
+        renderAudioPreviewNotice(buildStaticAudioAccessNotice(state.result));
+        const tag = reply.reencoded ? '已重编码保存' : '无损无水印原视频已保存';
+        const qual = reply.quality ? `（${reply.quality}）` : '';
+        const msg = reply.isPreview
+          ? `试看片段视频已保存${reply.streamDurationSec > 0 ? `（约 ${formatSecBrief(reply.streamDurationSec)}）` : ''}：${reply.filePath}`
+          : `${tag}${qual}：${reply.filePath}`;
+        toast(msg, { label: '在文件夹中显示', run: () => api.showInFolder(reply.filePath) });
+      } else if (reply.canceled) {
+        toast('已取消视频下载');
+      } else if (reply.error && reply.error.code === 'PREVIEW_AUDIO_ONLY') {
+        const info = reply.error.previewInfo || {};
+        const actions = [{ label: '扫码登录 B 站', primary: true, run: openLogin }];
+        if (!info.sliceOutOfRange) {
+          const durTag = info.streamDurationSec > 0 ? `前 ${formatSecBrief(info.streamDurationSec)} ` : '';
+          actions.push({
+            label: `仅下载${durTag}试看视频`,
+            primary: false,
+            run: () => startResultVideoDownload({ allowPreview: true }),
+          });
+        }
+        renderAudioPreviewNotice({ text: reply.error.message, actions });
+        selectMediaTab('video');
+        if (el.audioDownloadPopover) el.audioDownloadPopover.hidden = false;
+        if (el.audioDownloadBtn) el.audioDownloadBtn.setAttribute('aria-expanded', 'true');
+      } else {
+        toast(reply.error ? reply.error.message : '视频下载失败', null, { isError: true });
+      }
+    } finally {
+      setAudioDownloadingState(false);
+    }
+  }
+
+  async function startResultImagesDownload() {
+    if (audioDownloading || !state.result) return;
+    closeAudioDownloadPopover();
+    hideToast();
+    setAudioDownloadingState(true, '保存无水印原图…', 8);
+    try {
+      const reply = await api.downloadImages({
+        historyId: state.historyId,
+        probeToken: (resultProbeState.data && resultProbeState.data.probeToken) || '',
+      });
+      if (reply.ok) {
+        const first = reply.files && reply.files[0] ? reply.files[0] : reply.outputDir;
+        toast(`已保存 ${reply.count} 张无水印原图`, { label: '在文件夹中显示', run: () => api.showInFolder(first) });
+      } else if (reply.canceled) {
+        toast('已取消原图保存');
+      } else {
+        toast(reply.error ? reply.error.message : '原图保存失败', null, { isError: true });
+      }
+    } finally {
+      setAudioDownloadingState(false);
+    }
+  }
+
+  async function startResultBundleDownload({ allowPreview = false } = {}) {
+    if (audioDownloading || !state.result) return;
+    const include = {
+      video: Boolean(el.bundleIncVideo && !el.bundleIncVideo.disabled && el.bundleIncVideo.checked),
+      audio: Boolean(el.bundleIncAudio && !el.bundleIncAudio.disabled && el.bundleIncAudio.checked),
+      cover: Boolean(el.bundleIncCover && !el.bundleIncCover.disabled && el.bundleIncCover.checked),
+      srt: Boolean(el.bundleIncSrt && !el.bundleIncSrt.disabled && el.bundleIncSrt.checked),
+      md: Boolean(el.bundleIncMd && !el.bundleIncMd.disabled && el.bundleIncMd.checked),
+      docx: Boolean(el.bundleIncDocx && !el.bundleIncDocx.disabled && el.bundleIncDocx.checked),
+      keyframes: Boolean(el.bundleIncKeyframes && !el.bundleIncKeyframes.disabled && el.bundleIncKeyframes.checked),
+    };
+    if (!Object.values(include).some(Boolean)) {
+      toast('请至少勾选一项要保存的素材', null, { isError: true });
+      return;
+    }
+
+    closeAudioDownloadPopover();
+    hideToast();
+    setAudioDownloadingState(true, '正在打包素材…', 5);
+    try {
+      const reply = await api.downloadBundle({
+        historyId: state.historyId,
+        probeToken: (resultProbeState.data && resultProbeState.data.probeToken) || '',
+        qualityId: el.videoQualitySelect ? el.videoQualitySelect.value : '',
+        audioFormat: selectedAudioFormat,
+        include,
+        body: (state.buffers && state.buffers[state.tab]) || '',
+        srtText: (state.result.transcript && state.result.transcript.srt) || '',
+        allowPreview,
+      });
+      if (reply.ok) {
+        const target = (reply.files && reply.files[0]) || reply.bundleDir;
+        toast(`素材包已保存（共 ${reply.count} 个文件）：${reply.bundleDir}`, {
+          label: '打开文件夹',
+          run: () => api.showInFolder(target),
+        });
+      } else if (reply.canceled) {
+        toast('已取消素材包导出');
+      } else if (reply.error && reply.error.code === 'PREVIEW_AUDIO_ONLY') {
+        const info = reply.error.previewInfo || {};
+        const actions = [{ label: '扫码登录 B 站', primary: true, run: openLogin }];
+        if (!info.sliceOutOfRange) {
+          actions.push({
+            label: '包含试看片段继续打包',
+            primary: false,
+            run: () => startResultBundleDownload({ allowPreview: true }),
+          });
+        }
+        renderAudioPreviewNotice({ text: reply.error.message, actions });
+        selectMediaTab('bundle');
+        if (el.audioDownloadPopover) el.audioDownloadPopover.hidden = false;
+        if (el.audioDownloadBtn) el.audioDownloadBtn.setAttribute('aria-expanded', 'true');
+      } else {
+        toast(reply.error ? reply.error.message : '素材包保存失败', null, { isError: true });
+      }
+    } finally {
+      setAudioDownloadingState(false);
+    }
+  }
+
+  /* ── 首页快捷媒体下载弹窗 ─────────────────────── */
+
+  function renderQuickDlError(text, actions = []) {
+    if (!el.quickDlError || !el.quickDlErrorText || !el.quickDlErrorActions) return;
+    if (!text) {
+      el.quickDlError.hidden = true;
+      el.quickDlErrorText.textContent = '';
+      el.quickDlErrorActions.replaceChildren();
+      return;
+    }
+    el.quickDlErrorText.textContent = text;
+    const frag = document.createDocumentFragment();
+    for (const item of actions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `audio-preview-notice-btn${item.primary ? ' is-primary' : ''}`;
+      btn.textContent = item.label;
+      btn.addEventListener('click', item.run);
+      frag.append(btn);
+    }
+    el.quickDlErrorActions.replaceChildren(frag);
+    el.quickDlError.hidden = false;
+  }
+
+  function selectQuickDlAudioFmt(fmt) {
+    quickDlState.audioFormat = fmt === 'm4a' ? 'm4a' : 'mp3';
+    for (const btn of el.quickDlAudioFmtButtons) {
+      const active = btn.dataset.quickAudioFmt === quickDlState.audioFormat;
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-checked', String(active));
+    }
+    if (quickDlState.action === 'audio' && el.quickDlStartLabel) {
+      el.quickDlStartLabel.textContent = `保存 ${quickDlState.audioFormat.toUpperCase()} 音频`;
+    }
+  }
+
+  function setQuickDlBusy(busy, text = '准备中…', pct = 0) {
+    quickDlState.downloading = busy;
+    if (el.quickDlProgressWrap) el.quickDlProgressWrap.hidden = !busy;
+    if (el.quickDlProgressText && busy) el.quickDlProgressText.textContent = text;
+    if (el.quickDlProgressFill) el.quickDlProgressFill.style.width = busy ? `${pct}%` : '0%';
+    if (el.quickDlStartBtn) el.quickDlStartBtn.disabled = busy || !quickDlState.probed;
+    if (el.quickDlToTranscriptBtn) el.quickDlToTranscriptBtn.disabled = busy;
+  }
+
+  async function openQuickDownloadDialog(action) {
+    closeQuickDownloadMenu();
+    let raw = el.input ? el.input.value.trim() : '';
+    if (!raw) {
+      const clip = await api.readClipboard().catch(() => '');
+      if (clip && detectClipboardPlatform(clip)) {
+        raw = clip.trim();
+        el.input.value = raw;
+        syncClearButton();
+      }
+    }
+    if (!raw) {
+      toast('请先在输入框粘贴视频或公众号链接');
+      if (el.input) el.input.focus();
+      return;
+    }
+
+    quickDlState = {
+      action: action || 'video',
+      input: raw,
+      audioFormat: selectedAudioFormat || 'mp3',
+      probed: null,
+      downloading: false,
+    };
+    const headings = {
+      video: '直接下载无损视频',
+      audio: '直接下载原声音频',
+      images: '保存高清封面 / 无水印原图',
+    };
+    if (el.quickDlHeading) el.quickDlHeading.textContent = headings[quickDlState.action] || headings.video;
+    if (el.quickDlPlatformBadge) el.quickDlPlatformBadge.hidden = true;
+    if (el.quickDlLoading) el.quickDlLoading.hidden = false;
+    if (el.quickDlBody) el.quickDlBody.hidden = true;
+    if (el.quickDlProgressWrap) el.quickDlProgressWrap.hidden = true;
+    if (el.quickDlStartBtn) el.quickDlStartBtn.disabled = true;
+    if (el.quickDlSliceStart) el.quickDlSliceStart.value = '';
+    if (el.quickDlSliceEnd) el.quickDlSliceEnd.value = '';
+    renderQuickDlError('');
+    selectQuickDlAudioFmt(quickDlState.audioFormat);
+
+    if (el.quickDownloadDialog && !el.quickDownloadDialog.open) {
+      el.quickDownloadDialog.showModal();
+    }
+
+    const reply = await api.probeDownloadOptions({ input: raw });
+    if (quickDlState.input !== raw) return;
+    if (el.quickDlLoading) el.quickDlLoading.hidden = true;
+
+    if (!reply || !reply.ok) {
+      const err = (reply && reply.error) || { message: '解析视频链接失败，请检查链接是否有效。' };
+      const actions = [];
+      if (err.code === 'DOUYIN_AUTH_REQUIRED') {
+        actions.push({ label: '去登录抖音', primary: true, run: () => { el.quickDownloadDialog.close(); openSettings('accounts'); } });
+      } else if (err.code === 'XHS_AUTH_REQUIRED') {
+        actions.push({ label: '去登录小红书', primary: true, run: () => { el.quickDownloadDialog.close(); openSettings('accounts'); } });
+      }
+      renderQuickDlError(err.message || '解析视频链接失败', actions);
+      return;
+    }
+
+    quickDlState.probed = reply;
+    // 图集/纯图文作品自动切至原图模式
+    if (reply.isImageOnly) {
+      quickDlState.action = 'images';
+      if (el.quickDlHeading) el.quickDlHeading.textContent = '保存无水印原图';
+    }
+    if (el.quickDlPlatformBadge) {
+      el.quickDlPlatformBadge.textContent = reply.platformLabel || '在线媒体';
+      el.quickDlPlatformBadge.hidden = false;
+    }
+    if (el.quickDlCover) {
+      if (reply.coverUrl) {
+        el.quickDlCover.src = reply.coverUrl;
+        el.quickDlCover.hidden = false;
+      } else {
+        el.quickDlCover.hidden = true;
+      }
+    }
+    if (el.quickDlTitle) el.quickDlTitle.textContent = reply.title || '未命名视频';
+    if (el.quickDlMeta) {
+      const parts = [reply.author, reply.durationText].filter(Boolean);
+      el.quickDlMeta.textContent = parts.join(' · ') || '已就绪';
+    }
+    if (el.quickDlWmText) el.quickDlWmText.textContent = reply.watermarkFreeLabel || '原生无水印原流';
+
+    if (el.quickDlVideoOptions) el.quickDlVideoOptions.hidden = quickDlState.action !== 'video';
+    if (el.quickDlAudioOptions) el.quickDlAudioOptions.hidden = quickDlState.action !== 'audio';
+    if (el.quickDlImagesOptions) el.quickDlImagesOptions.hidden = quickDlState.action !== 'images';
+
+    if (quickDlState.action === 'video') {
+      populateQualitySelect(el.quickDlQualitySelect, reply.videoQualities || [], '原生无水印原画');
+      if (el.quickDlStartLabel) el.quickDlStartLabel.textContent = '保存无水印 MP4';
+      if (el.quickDlStartBtn) el.quickDlStartBtn.disabled = !reply.supportsVideo;
+    } else if (quickDlState.action === 'audio') {
+      if (el.quickDlM4aTag) el.quickDlM4aTag.textContent = reply.canCopyM4a ? '优先无损直出' : 'AAC 高保真';
+      selectQuickDlAudioFmt(quickDlState.audioFormat);
+      if (el.quickDlStartBtn) el.quickDlStartBtn.disabled = !reply.supportsAudio;
+    } else {
+      const count = reply.imageCount || 0;
+      if (el.quickDlImagesHint) {
+        el.quickDlImagesHint.textContent = count > 1
+          ? `检测到 ${count} 张无水印原图，将自动创建同名文件夹保存全部高清图片。`
+          : '将保存该视频的高清原图封面至所选目录。';
+      }
+      if (el.quickDlStartLabel) el.quickDlStartLabel.textContent = count > 1 ? `保存全部 ${count} 张原图` : '保存高清封面';
+      if (el.quickDlStartBtn) el.quickDlStartBtn.disabled = !reply.supportsImages;
+    }
+
+    if (reply.previewMeta && reply.previewMeta.isPreview) {
+      const dur = reply.previewMeta.streamDurationSec > 0 ? `前 ${formatSecBrief(reply.previewMeta.streamDurationSec)} ` : '';
+      renderQuickDlError(
+        `当前 B 站账号仅获取到${dur}试看流。建议先扫码登录已充电/有权限账号以获取完整文件。`,
+        [{ label: '扫码登录 B 站', primary: true, run: () => { el.quickDownloadDialog.close(); openLogin(); } }],
+      );
+    }
+    if (el.quickDlBody) el.quickDlBody.hidden = false;
+  }
+
+  async function runQuickDownload({ allowPreview = false } = {}) {
+    if (quickDlState.downloading || !quickDlState.probed) return;
+    const rawStart = el.quickDlSliceStart ? el.quickDlSliceStart.value.trim() : '';
+    const rawEnd = el.quickDlSliceEnd ? el.quickDlSliceEnd.value.trim() : '';
+    const startSec = rawStart ? parseTimeText(rawStart) : 0;
+    const endSec = rawEnd ? parseTimeText(rawEnd) : 0;
+    if (quickDlState.action === 'video' && (startSec === null || endSec === null)) {
+      toast('时间格式不对，请输入如 01:20 或 90（秒）', null, { isError: true });
+      return;
+    }
+    if (quickDlState.action === 'video' && endSec > 0 && endSec <= startSec) {
+      toast('结束时间必须大于起始时间', null, { isError: true });
+      return;
+    }
+
+    renderQuickDlError('');
+    setQuickDlBusy(true, '准备保存…', 5);
+    try {
+      let reply;
+      if (quickDlState.action === 'video') {
+        reply = await api.downloadVideo({
+          input: quickDlState.input,
+          probeToken: quickDlState.probed.probeToken,
+          qualityId: el.quickDlQualitySelect ? el.quickDlQualitySelect.value : '',
+          startSec,
+          endSec,
+          allowPreview,
+        });
+      } else if (quickDlState.action === 'audio') {
+        reply = await api.downloadResultAudio({
+          input: quickDlState.input,
+          probeToken: quickDlState.probed.probeToken,
+          format: quickDlState.audioFormat,
+          allowPreview,
+        });
+      } else {
+        reply = await api.downloadImages({
+          input: quickDlState.input,
+          probeToken: quickDlState.probed.probeToken,
+        });
+      }
+
+      if (reply && reply.ok) {
+        if (el.quickDownloadDialog && el.quickDownloadDialog.open) el.quickDownloadDialog.close();
+        if (quickDlState.action === 'images') {
+          const target = (reply.files && reply.files[0]) || reply.outputDir;
+          toast(`已保存 ${reply.count} 张无水印原图`, { label: '在文件夹中显示', run: () => api.showInFolder(target) });
+        } else {
+          const label = quickDlState.action === 'video' ? '无水印视频已保存' : '原声音频已保存';
+          toast(`${label}：${reply.filePath}`, { label: '在文件夹中显示', run: () => api.showInFolder(reply.filePath) });
+        }
+      } else if (reply && reply.canceled) {
+        toast('已取消下载');
+      } else if (reply && reply.error && reply.error.code === 'PREVIEW_AUDIO_ONLY') {
+        const info = reply.error.previewInfo || {};
+        const actions = [{ label: '扫码登录 B 站', primary: true, run: () => { el.quickDownloadDialog.close(); openLogin(); } }];
+        if (!info.sliceOutOfRange) {
+          actions.push({
+            label: '仅下载试看片段',
+            primary: false,
+            run: () => runQuickDownload({ allowPreview: true }),
+          });
+        }
+        renderQuickDlError(reply.error.message, actions);
+      } else {
+        renderQuickDlError((reply && reply.error && reply.error.message) || '下载失败，请稍后重试。');
+      }
+    } finally {
+      setQuickDlBusy(false);
+    }
   }
 
   async function startResultAudioDownload({ allowPreview = false } = {}) {
@@ -1470,6 +2407,7 @@
           });
         }
         renderAudioPreviewNotice({ text: reply.error.message, actions });
+        selectMediaTab('audio');
         if (el.audioDownloadPopover) el.audioDownloadPopover.hidden = false;
         if (el.audioDownloadBtn) el.audioDownloadBtn.setAttribute('aria-expanded', 'true');
       } else {
@@ -1602,22 +2540,20 @@
     el.recentGrid.replaceChildren(frag);
   }
 
-  function renderHistory() {
-    const count = state.history.length;
+  let historySearchTimer = 0;
+  let historySearchSeq = 0;
+  let updateReleaseUrl = '';
+
+  function renderHistoryItems(list, { count = state.history.length } = {}) {
     el.historyBadge.textContent = String(count);
     el.historyBadge.hidden = count === 0;
     el.clearHistoryBtn.disabled = count === 0;
     if (!el.emptyView.hidden) renderRecent();
 
-    const keyword = el.historySearch.value.trim().toLowerCase();
-    const list = keyword
-      ? state.history.filter((item) => `${item.title} ${item.part} ${item.ownerName}`.toLowerCase().includes(keyword))
-      : state.history;
-
     if (!list.length) {
       const empty = document.createElement('div');
       empty.className = 'history-empty';
-      empty.textContent = count === 0 ? '还没有整理过的文稿' : '没有匹配的历史记录';
+      empty.textContent = count === 0 ? '还没有整理过的文稿' : '没有匹配的历史记录或正文内容';
       el.historyList.replaceChildren(empty);
       return;
     }
@@ -1649,6 +2585,14 @@
         tag.textContent = '已修改';
         meta.append(tag);
       }
+      if (Array.isArray(item.tags) && item.tags.length) {
+        for (const t of item.tags.slice(0, 3)) {
+          const kbTag = document.createElement('span');
+          kbTag.className = 'tag';
+          kbTag.textContent = `#${t}`;
+          meta.append(kbTag);
+        }
+      }
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -1674,10 +2618,48 @@
           openHistoryItem(item.id);
         }
       });
-      row.append(title, meta, delBtn);
+      row.append(title, meta);
+      if (item.snippet && item.matchScope === 'content') {
+        const snip = document.createElement('div');
+        snip.className = 'history-item-snippet';
+        if (item.matchedTime) {
+          const tsSpan = document.createElement('span');
+          tsSpan.className = 'history-item-ts';
+          tsSpan.textContent = item.matchedTime;
+          snip.append(tsSpan);
+        }
+        snip.append(document.createTextNode(item.snippet));
+        row.append(snip);
+      }
+      row.append(delBtn);
       frag.append(row);
     }
     el.historyList.replaceChildren(frag);
+  }
+
+  function renderHistory() {
+    const keyword = el.historySearch.value.trim();
+    if (!keyword) {
+      historySearchSeq += 1;
+      renderHistoryItems(state.history);
+      return;
+    }
+    const lower = keyword.toLowerCase();
+    // 先即时展示标题/作者本地命中，再异步补齐跨全库正文全文检索结果
+    const instant = state.history.filter((item) => `${item.title} ${item.part} ${item.ownerName}`.toLowerCase().includes(lower));
+    renderHistoryItems(instant);
+    if (typeof api.searchHistory !== 'function') return;
+    const seq = ++historySearchSeq;
+    clearTimeout(historySearchTimer);
+    historySearchTimer = setTimeout(async () => {
+      try {
+        const hits = await api.searchHistory(keyword);
+        if (seq !== historySearchSeq) return;
+        renderHistoryItems(Array.isArray(hits) ? hits : instant);
+      } catch {
+        // 忽略搜索异常
+      }
+    }, 160);
   }
 
   /* ── 登录与平台账号 ───────────────────────────── */
@@ -1689,37 +2671,25 @@
     el.accBiliLoginBtn.hidden = biliLogged;
     el.accBiliLogoutBtn.hidden = !biliLogged;
 
-    const dy = state.platforms.douyin || {};
-    const dyLogged = Boolean(dy.loggedIn);
-    const dyPending = Boolean(platformLoginPending.douyin);
-    el.accDouyinStatus.textContent =
-      platformHintNote.douyin ||
-      (dyLogged
-        ? dy.nickname
-          ? `已登录：${dy.nickname}`
-          : '已保存抖音网页登录态'
-        : '未登录（默认先尝试免登录分享页解析）');
-    el.accDouyinStatus.classList.toggle('is-ok', dyLogged && !platformHintNote.douyin);
-    el.accDouyinStatus.classList.toggle('is-busy', dyPending);
-    el.accDouyinLoginBtn.textContent = dyPending ? '等待登录…' : dyLogged ? '重新登录' : '网页登录';
-    el.accDouyinLoginBtn.disabled = dyPending;
-    el.accDouyinLogoutBtn.hidden = !dyLogged || dyPending;
+    const syncThirdPartyCard = (key, statusEl, loginBtn, logoutBtn, defaultOffText, loginLabel = '网页登录') => {
+      if (!statusEl || !loginBtn || !logoutBtn) return;
+      const info = (state.platforms && state.platforms[key]) || {};
+      const logged = Boolean(info.loggedIn);
+      const pending = Boolean(platformLoginPending[key]);
+      statusEl.textContent =
+        platformHintNote[key] ||
+        (logged ? (info.nickname ? `已登录：${info.nickname}` : `已保存${info.label || ''}网页登录态`) : defaultOffText);
+      statusEl.classList.toggle('is-ok', logged && !platformHintNote[key]);
+      statusEl.classList.toggle('is-busy', pending);
+      loginBtn.textContent = pending ? '等待登录…' : logged ? '重新登录' : loginLabel;
+      loginBtn.disabled = pending;
+      logoutBtn.hidden = !logged || pending;
+    };
 
-    const xhs = state.platforms.xiaohongshu || {};
-    const xhsLogged = Boolean(xhs.loggedIn);
-    const xhsPending = Boolean(platformLoginPending.xiaohongshu);
-    el.accXhsStatus.textContent =
-      platformHintNote.xiaohongshu ||
-      (xhsLogged
-        ? xhs.nickname
-          ? `已登录：${xhs.nickname}`
-          : '已保存小红书网页登录态'
-        : '未登录（部分视频笔记需登录后提取）');
-    el.accXhsStatus.classList.toggle('is-ok', xhsLogged && !platformHintNote.xiaohongshu);
-    el.accXhsStatus.classList.toggle('is-busy', xhsPending);
-    el.accXhsLoginBtn.textContent = xhsPending ? '等待登录…' : xhsLogged ? '重新登录' : '网页登录';
-    el.accXhsLoginBtn.disabled = xhsPending;
-    el.accXhsLogoutBtn.hidden = !xhsLogged || xhsPending;
+    syncThirdPartyCard('douyin', el.accDouyinStatus, el.accDouyinLoginBtn, el.accDouyinLogoutBtn, '未登录（默认先尝试免登录分享页解析）');
+    syncThirdPartyCard('xiaohongshu', el.accXhsStatus, el.accXhsLoginBtn, el.accXhsLogoutBtn, '未登录（部分视频笔记需登录后提取）');
+    syncThirdPartyCard('kuaishou', el.accKsStatus, el.accKsLoginBtn, el.accKsLogoutBtn, '未登录（默认先尝试免登录解析）');
+    syncThirdPartyCard('weixin', el.accWxStatus, el.accWxLoginBtn, el.accWxLogoutBtn, '未登录（公众号文章无需登录，创作者后台作品需扫码）', '扫码登录');
     syncAccountsIndicator();
   }
 
@@ -1727,16 +2697,21 @@
     if (!el.accountsBtn || !el.accountsDot) return;
     const active = [];
     if (state.user && state.user.isLogin) active.push(`B 站（${state.user.uname || '已登录'}）`);
-    if (state.platforms.douyin && state.platforms.douyin.loggedIn) {
-      active.push(state.platforms.douyin.nickname ? `抖音（${state.platforms.douyin.nickname}）` : '抖音');
-    }
-    if (state.platforms.xiaohongshu && state.platforms.xiaohongshu.loggedIn) {
-      active.push(state.platforms.xiaohongshu.nickname ? `小红书（${state.platforms.xiaohongshu.nickname}）` : '小红书');
+    for (const [key, fallbackName] of [
+      ['douyin', '抖音'],
+      ['xiaohongshu', '小红书'],
+      ['kuaishou', '快手'],
+      ['weixin', '视频号'],
+    ]) {
+      const info = state.platforms && state.platforms[key];
+      if (info && info.loggedIn) {
+        active.push(info.nickname ? `${fallbackName}（${info.nickname}）` : fallbackName);
+      }
     }
     el.accountsDot.hidden = active.length === 0;
     el.accountsBtn.title = active.length
       ? `已登录：${active.join('、')} · 点击管理平台账号`
-      : '平台账号管理（B 站 / 抖音 / 小红书）';
+      : '平台账号管理（B 站 / 抖音 / 小红书 / 快手 / 微信）';
   }
 
   function renderUser(payload) {
@@ -1883,6 +2858,10 @@
     el.quickSaveToggle.checked = Boolean(state.settings.quickSave);
     el.exportDirText.textContent = state.settings.exportDir || '系统「下载」文件夹';
     el.exportDirText.title = state.settings.exportDir || '';
+    if (el.knowledgeVaultText) {
+      el.knowledgeVaultText.textContent = state.settings.knowledgeVaultDir || '未设置（一键同步含 YAML Frontmatter 的 Markdown）';
+      el.knowledgeVaultText.title = state.settings.knowledgeVaultDir || '';
+    }
     renderStorageSummary();
     renderAccountCards();
     renderAiSettings();
@@ -2076,6 +3055,43 @@
     document.addEventListener('click', () => {
       closeExtractOptions();
       closeAudioDownloadPopover();
+      closeQuickDownloadMenu();
+    });
+  }
+  if (el.quickDownloadMenuBtn) {
+    el.quickDownloadMenuBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleQuickDownloadMenu();
+    });
+  }
+  if (el.quickDownloadMenu) {
+    el.quickDownloadMenu.addEventListener('click', (event) => event.stopPropagation());
+  }
+  for (const item of el.quickMenuItems) {
+    item.addEventListener('click', () => openQuickDownloadDialog(item.dataset.quickAction));
+  }
+  for (const btn of el.quickDlAudioFmtButtons) {
+    btn.addEventListener('click', () => selectQuickDlAudioFmt(btn.dataset.quickAudioFmt));
+  }
+  if (el.quickDlStartBtn) {
+    el.quickDlStartBtn.addEventListener('click', () => runQuickDownload());
+  }
+  if (el.quickDlCancelTaskBtn) {
+    el.quickDlCancelTaskBtn.addEventListener('click', () => api.cancelAudioExtract());
+  }
+  if (el.quickDlToTranscriptBtn) {
+    el.quickDlToTranscriptBtn.addEventListener('click', () => {
+      if (el.quickDownloadDialog && el.quickDownloadDialog.open) el.quickDownloadDialog.close();
+      if (quickDlState.input) {
+        el.input.value = quickDlState.input;
+        syncInputClear();
+      }
+      el.form.requestSubmit();
+    });
+  }
+  if (el.quickDownloadDialog) {
+    el.quickDownloadDialog.addEventListener('cancel', () => {
+      if (quickDlState.downloading) api.cancelAudioExtract();
     });
   }
   if (el.audioDownloadBtn) {
@@ -2087,11 +3103,68 @@
   if (el.audioDownloadPopover) {
     el.audioDownloadPopover.addEventListener('click', (event) => event.stopPropagation());
   }
+  for (const btn of el.mediaTabButtons) {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      selectMediaTab(btn.dataset.mediaTab);
+      if (btn.dataset.mediaTab === 'video') probeCurrentResultStreams(false);
+    });
+  }
+  if (el.videoRefreshStreamsBtn) {
+    el.videoRefreshStreamsBtn.addEventListener('click', () => probeCurrentResultStreams(true));
+  }
+  if (el.videoWatermarkMode) {
+    el.videoWatermarkMode.addEventListener('change', syncVideoDownloadButtonLabel);
+  }
+  if (el.videoStartDownloadBtn) {
+    el.videoStartDownloadBtn.addEventListener('click', () => startResultVideoDownload());
+  }
   for (const btn of el.audioFormatButtons) {
     btn.addEventListener('click', () => selectAudioFormat(btn.dataset.audioFormat));
   }
   if (el.audioStartDownloadBtn) {
     el.audioStartDownloadBtn.addEventListener('click', () => startResultAudioDownload());
+  }
+  if (el.imagesOnlyDownloadBtn) {
+    el.imagesOnlyDownloadBtn.addEventListener('click', () => startResultImagesDownload());
+  }
+  if (el.addTagBtn && el.tagInput) {
+    el.addTagBtn.addEventListener('click', () => {
+      el.addTagBtn.hidden = true;
+      el.tagInput.hidden = false;
+      el.tagInput.focus();
+    });
+    el.tagInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitInlineTag();
+      } else if (event.key === 'Escape') {
+        event.stopPropagation();
+        el.tagInput.value = '';
+        el.tagInput.hidden = true;
+        el.addTagBtn.hidden = false;
+      }
+    });
+    el.tagInput.addEventListener('blur', commitInlineTag);
+  }
+  if (el.bundleStartDownloadBtn) {
+    el.bundleStartDownloadBtn.addEventListener('click', () => startResultBundleDownload());
+  }
+  if (el.syncVaultBtn) {
+    el.syncVaultBtn.addEventListener('click', async () => {
+      if (!state.historyId) {
+        toast('当前文稿尚未保存至历史记录');
+        return;
+      }
+      closeAudioDownloadPopover();
+      const reply = await api.syncToVault({ id: state.historyId, body: (state.buffers && state.buffers[state.tab]) || '' });
+      if (reply && reply.ok) {
+        if (reply.settings) state.settings = reply.settings;
+        toast(`已同步至知识库：${reply.filename}`, { label: '在文件夹中显示', run: () => api.showInFolder(reply.filePath) });
+      } else if (reply && !reply.canceled) {
+        toast((reply.error && reply.error.message) || '同步到知识库失败', null, { isError: true });
+      }
+    });
   }
   if (el.cancelAudioDownloadBtn) {
     el.cancelAudioDownloadBtn.addEventListener('click', () => api.cancelAudioExtract());
@@ -2105,18 +3178,32 @@
       el.input.focus();
       el.input.select();
       if (hint === 'bilibili') {
-        toast(`按 ${pasteKey} 粘贴 B 站视频链接、b23.tv 短链或 BV 号即可提取`);
+        toast(`按 ${pasteKey} 粘贴 B 站视频、多 P、合集或收藏夹链接即可提取`);
       } else if (hint === 'douyin') {
         const logged = Boolean(state.platforms && state.platforms.douyin && state.platforms.douyin.loggedIn);
         toast(
           logged ? `按 ${pasteKey} 粘贴抖音分享口令或短链即可提取` : `按 ${pasteKey} 粘贴抖音分享口令即可提取（如遇验证可先登录抖音）`,
-          logged ? null : { label: '管理账号', onClick: () => openSettings('accounts') },
+          logged ? null : { label: '管理账号', run: () => openSettings('accounts') },
         );
       } else if (hint === 'xiaohongshu') {
         const logged = Boolean(state.platforms && state.platforms.xiaohongshu && state.platforms.xiaohongshu.loggedIn);
         toast(
           logged ? `按 ${pasteKey} 粘贴小红书视频或图文分享链接即可提取` : `按 ${pasteKey} 粘贴小红书分享链接即可提取（建议先登录小红书账号）`,
-          logged ? null : { label: '去登录', onClick: () => openSettings('accounts') },
+          logged ? null : { label: '去登录', run: () => openSettings('accounts') },
+        );
+      } else if (hint === 'kuaishou') {
+        const logged = Boolean(state.platforms && state.platforms.kuaishou && state.platforms.kuaishou.loggedIn);
+        toast(
+          logged ? `按 ${pasteKey} 粘贴快手分享口令或短链即可提取` : `按 ${pasteKey} 粘贴快手分享链接即可提取（遇风控可登录快手）`,
+          logged ? null : { label: '管理账号', run: () => openSettings('accounts') },
+        );
+      } else if (hint === 'weixin') {
+        const logged = Boolean(state.platforms && state.platforms.weixin && state.platforms.weixin.loggedIn);
+        toast(
+          logged
+            ? `按 ${pasteKey} 粘贴微信公众号文章或视频号创作者助手链接即可提取`
+            : `按 ${pasteKey} 粘贴公众号文章链接即可直提；创作者后台视频号作品可先扫码登录`,
+          logged ? null : { label: '管理账号', run: () => openSettings('accounts') },
         );
       }
     });
@@ -2253,19 +3340,31 @@
   async function enqueueCheckedPages() {
     const checked = $$('#pageList input[type="checkbox"]:checked');
     if (!checked.length) return;
+    const isCol = Boolean(state.pendingCollection);
     const baseInput = state.pendingPagesInput || el.input.value.trim();
-    const tasks = checked.map((box) => ({
-      kind: 'url',
-      input: baseInput,
-      page: Number(box.value),
-      label: `P${box.value} ${box.dataset.part || ''}`.trim(),
-      forceWhisper: el.forceWhisper.checked,
-      language: state.settings.language,
-      hotwords: state.settings.hotwords,
-    }));
+    const tasks = checked.map((box) =>
+      isCol
+        ? {
+            kind: 'url',
+            input: box.value,
+            label: (box.dataset.part || box.value).slice(0, 48),
+            forceWhisper: el.forceWhisper.checked,
+            language: state.settings.language,
+            hotwords: state.settings.hotwords,
+          }
+        : {
+            kind: 'url',
+            input: baseInput,
+            page: Number(box.value),
+            label: `P${box.value} ${box.dataset.part || ''}`.trim(),
+            forceWhisper: el.forceWhisper.checked,
+            language: state.settings.language,
+            hotwords: state.settings.hotwords,
+          },
+    );
     const reply = await api.queueEnqueue(tasks);
     if (reply.ok) {
-      toast(`已将 ${reply.count} 个分 P 加入批量队列`);
+      toast(`已将 ${reply.count} ${isCol ? '个视频' : '个分 P'}加入批量队列`);
       queueCtrl.open();
     }
   }
@@ -2273,8 +3372,15 @@
   el.extractPageBtn.addEventListener('click', () => {
     const checked = $$('#pageList input[type="checkbox"]:checked');
     if (!checked.length) return;
-    if (checked.length >= 2) enqueueCheckedPages();
-    else start(Number(checked[0].value));
+    if (checked.length >= 2) {
+      enqueueCheckedPages();
+    } else if (state.pendingCollection) {
+      el.input.value = checked[0].value;
+      syncClearButton();
+      start(null);
+    } else {
+      start(Number(checked[0].value));
+    }
   });
 
   el.pageSwitchSelect.addEventListener('change', () => {
@@ -2341,7 +3447,7 @@
     const sec = playerCtrl.parseTimestampToken(line);
     if (sec !== null) {
       event.preventDefault();
-      playerCtrl.jumpToTimestamp(state.result, sec);
+      playerCtrl.jumpToTimestamp(state.result, sec, { historyId: state.historyId, preferExternal: event.shiftKey });
     }
   });
 
@@ -2483,6 +3589,41 @@
       el.exportDirText.title = state.settings.exportDir || '';
     }
   });
+  if (el.pickKnowledgeVaultBtn) {
+    el.pickKnowledgeVaultBtn.addEventListener('click', async () => {
+      const reply = await api.pickKnowledgeVault();
+      if (reply && reply.ok && reply.settings) {
+        state.settings = reply.settings;
+        if (el.knowledgeVaultText) {
+          el.knowledgeVaultText.textContent = state.settings.knowledgeVaultDir || '未设置（一键同步含 YAML Frontmatter 的 Markdown）';
+          el.knowledgeVaultText.title = state.settings.knowledgeVaultDir || '';
+        }
+        toast('已更新 Obsidian / 本地知识库目录');
+      }
+    });
+  }
+  if (el.updateAvailableBtn) {
+    el.updateAvailableBtn.addEventListener('click', () => {
+      if (updateReleaseUrl) api.openExternal(updateReleaseUrl);
+    });
+  }
+  // 启动 5 秒后静默检查一次新版本（克制展示微标，不弹打扰窗）
+  setTimeout(async () => {
+    try {
+      if (typeof api.checkUpdate !== 'function') return;
+      const info = await api.checkUpdate();
+      if (info && info.hasUpdate && info.latestVersion) {
+        updateReleaseUrl = info.releaseUrl || '';
+        if (el.updateDot) el.updateDot.hidden = false;
+        if (el.updateAvailableBtn) {
+          el.updateAvailableBtn.textContent = `发现新版 v${info.latestVersion} →`;
+          el.updateAvailableBtn.hidden = false;
+        }
+      }
+    } catch {
+      // 忽略静默检查异常
+    }
+  }, 5000);
   el.openDataDirBtn.addEventListener('click', () => api.openDataDir());
 
   // 设置页账号管理
@@ -2494,22 +3635,22 @@
     await api.logout();
     toast('已退出 B 站登录');
   });
-  el.accDouyinLoginBtn.addEventListener('click', () => triggerPlatformLogin('douyin'));
-  el.accDouyinLogoutBtn.addEventListener('click', async () => {
-    platformHintNote.douyin = '';
-    const reply = await api.platformLogout('douyin');
-    if (reply && reply.platforms) state.platforms = reply.platforms;
-    renderAccountCards();
-    toast('已清除抖音登录态');
-  });
-  el.accXhsLoginBtn.addEventListener('click', () => triggerPlatformLogin('xiaohongshu'));
-  el.accXhsLogoutBtn.addEventListener('click', async () => {
-    platformHintNote.xiaohongshu = '';
-    const reply = await api.platformLogout('xiaohongshu');
-    if (reply && reply.platforms) state.platforms = reply.platforms;
-    renderAccountCards();
-    toast('已清除小红书登录态');
-  });
+  const bindThirdPartyAccountButtons = (key, label, loginBtn, logoutBtn) => {
+    if (loginBtn) loginBtn.addEventListener('click', () => triggerPlatformLogin(key));
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async () => {
+        platformHintNote[key] = '';
+        const reply = await api.platformLogout(key);
+        if (reply && reply.platforms) state.platforms = reply.platforms;
+        renderAccountCards();
+        toast(`已清除${label}登录态`);
+      });
+    }
+  };
+  bindThirdPartyAccountButtons('douyin', '抖音', el.accDouyinLoginBtn, el.accDouyinLogoutBtn);
+  bindThirdPartyAccountButtons('xiaohongshu', '小红书', el.accXhsLoginBtn, el.accXhsLogoutBtn);
+  bindThirdPartyAccountButtons('kuaishou', '快手', el.accKsLoginBtn, el.accKsLogoutBtn);
+  bindThirdPartyAccountButtons('weixin', '视频号创作者助手', el.accWxLoginBtn, el.accWxLogoutBtn);
 
   // 设置页 AI 配置
   el.aiPresetSelect.addEventListener('change', () => {
@@ -2686,7 +3827,8 @@
       event.preventDefault();
       findCtrl.open();
     } else if (event.key === 'Escape') {
-      if (el.audioDownloadPopover && !el.audioDownloadPopover.hidden) closeAudioDownloadPopover();
+      if (el.quickDownloadMenu && !el.quickDownloadMenu.hidden) closeQuickDownloadMenu();
+      else if (el.audioDownloadPopover && !el.audioDownloadPopover.hidden) closeAudioDownloadPopover();
       else if (el.extractOptionsPopover && !el.extractOptionsPopover.hidden) closeExtractOptions();
       else if (!el.historyDrawer.hidden) closeHistory();
       else if (queueCtrl.isOpen()) queueCtrl.close();
@@ -2710,6 +3852,7 @@
   api.onHistoryChanged((list) => {
     state.history = Array.isArray(list) ? list : [];
     renderHistory();
+    renderResultTags();
   });
   api.onAuthQr((qr) => {
     if (typeof qr.imageDataUrl === 'string' && qr.imageDataUrl.startsWith('data:image/png;base64,')) el.qrImage.src = qr.imageDataUrl;

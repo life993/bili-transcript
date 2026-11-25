@@ -42,6 +42,28 @@ const PLATFORMS = Object.freeze({
     oauthPopupHosts: ['xiaohongshu.com', 'open.weixin.qq.com', 'wx.qq.com', 'graph.qq.com'],
     mediaHostRe: /xhscdn\.com/i,
   },
+  kuaishou: {
+    id: 'kuaishou',
+    label: '快手',
+    partition: 'persist:kuaishou',
+    loginUrl: 'https://www.kuaishou.com/',
+    cookieUrl: 'https://www.kuaishou.com',
+    cookieDomains: ['kuaishou.com', 'chenzhongtech.com'],
+    authCookies: ['kuaishou.server.web_st', 'kuaishou.server.web_ph', 'passToken', 'userId'],
+    oauthPopupHosts: ['kuaishou.com', 'chenzhongtech.com', 'open.weixin.qq.com', 'wx.qq.com', 'graph.qq.com'],
+    mediaHostRe: /(?:gifshow|kuaishouzt|yximgs|kwimgs|kuaishou)\./i,
+  },
+  weixin: {
+    id: 'weixin',
+    label: '视频号创作者助手',
+    partition: 'persist:weixin',
+    loginUrl: 'https://channels.weixin.qq.com/',
+    cookieUrl: 'https://channels.weixin.qq.com',
+    cookieDomains: ['channels.weixin.qq.com', 'weixin.qq.com'],
+    authCookies: ['sessionid', 'wxuin', 'finder_username'],
+    oauthPopupHosts: ['channels.weixin.qq.com', 'mp.weixin.qq.com', 'open.weixin.qq.com', 'wx.qq.com'],
+    mediaHostRe: /(?:finder\.video\.qq|mpvideo\.qpic|res\.wx\.qq)\./i,
+  },
 });
 
 const activeLoginWindows = new Map();
@@ -115,7 +137,7 @@ function evaluatePlatformCookies(platform, cookies = [], savedMeta = null, nowSe
     if (!byName.has(c.name)) byName.set(c.name, String(c.value).trim());
   }
 
-  if (platform === 'douyin') {
+  if (Array.isArray(spec.authCookies) && spec.authCookies.length) {
     const authCookie = spec.authCookies.find((name) => byName.has(name));
     if (!authCookie) {
       return { platform: spec.id, label: spec.label, loggedIn: false, nickname: '' };

@@ -73,28 +73,61 @@ function parseXhsNoteFromHtml(html, fallbackNoteId = '', pageUrl = '') {
   const desc = String(note.desc || '').trim();
   const author = String((note.user && note.user.nickname) || '小红书作者').trim();
   const imageList = Array.isArray(note.imageList) ? note.imageList : [];
-  const pic = imageList[0] ? normalizeUrl(imageList[0].urlDefault || imageList[0].url || '') : '';
+  const imageSeen = new Set();
+  const imageUrls = [];
+  const livePhotoUrls = [];
+  for (const img of imageList) {
+    if (!img || typeof img !== 'object') continue;
+    const infoList = Array.isArray(img.infoList) ? img.infoList : [];
+    const bestInfo = infoList.find((i) => i && i.imageScene === 'WB_DFT') || infoList[0];
+    const url = normalizeUrl(img.urlDefault || (bestInfo && bestInfo.url) || img.url || '');
+    if (url && !imageSeen.has(url)) {
+      imageSeen.add(url);
+      imageUrls.push(url);
+    }
+    const liveH264 = img.stream && Array.isArray(img.stream.h264) ? img.stream.h264[0] : null;
+    if (liveH264 && liveH264.masterUrl) {
+      const liveUrl = normalizeUrl(liveH264.masterUrl);
+      if (liveUrl) livePhotoUrls.push(liveUrl);
+    }
+  }
+  const pic = imageUrls[0] || '';
   const isVideo = note.type === 'video' || Boolean(note.video && (note.video.media || note.video.consumer));
 
   const streamCandidates = [];
   const stream = note.video && note.video.media && note.video.media.stream;
+  const xhsCodecLabel = { h264: 'H.264', h265: 'H.265', av1: 'AV1' };
+  const xhsCodecNorm = { h264: 'avc', h265: 'hevc', av1: 'av1' };
   if (stream && typeof stream === 'object') {
     for (const codec of ['h264', 'h265', 'av1']) {
       const list = Array.isArray(stream[codec]) ? stream[codec] : [];
       for (const item of list) {
         if (!item) continue;
         const bitrate = Number(item.videoBitrate || item.avgBitrate || item.size || 0);
+        const width = Number(item.width) || 0;
+        const height = Number(item.height) || 0;
+        const size = Number(item.size) || 0;
         const urls = [item.masterUrl, ...(Array.isArray(item.backupUrls) ? item.backupUrls : [])].map(normalizeUrl).filter(Boolean);
-        if (urls.length) streamCandidates.push({ bitrate, urls });
+        if (urls.length) {
+          streamCandidates.push({
+            bitrate,
+            width,
+            height,
+            size,
+            codec: xhsCodecNorm[codec] || 'avc',
+            codecLabel: xhsCodecLabel[codec] || 'H.264',
+            urls,
+          });
+        }
       }
     }
   }
-  // 按码率从小到大排，减少下载体积
-  streamCandidates.sort((a, b) => a.bitrate - b.bitrate);
+  // 转写按码率从小到大排，减少下载体积
+  const ascCandidates = [...streamCandidates].sort((a, b) => a.bitrate - b.bitrate);
 
   const seen = new Set();
   const videoUrls = [];
-  for (const entry of streamCandidates) {
+  for (const entry of ascCandidates) {
     for (const u of entry.urls) {
       if (!seen.has(u)) {
         seen.add(u);
@@ -103,9 +136,10 @@ function parseXhsNoteFromHtml(html, fallbackNoteId = '', pageUrl = '') {
     }
   }
   const originKey = note.video && note.video.consumer && note.video.consumer.originVideoKey;
+  let originFallbackUrl = '';
   if (typeof originKey === 'string' && originKey.trim()) {
-    const fallbackUrl = `https://sns-video-bd.xhscdn.com/${originKey.replace(/^\/+/, '')}`;
-    if (!seen.has(fallbackUrl)) videoUrls.push(fallbackUrl);
+    originFallbackUrl = `https://sns-video-bd.xhscdn.com/${originKey.replace(/^\/+/, '')}`;
+    if (!seen.has(originFallbackUrl)) videoUrls.push(originFallbackUrl);
   }
 
   const rawDuration = Number(
@@ -114,6 +148,51 @@ function parseXhsNoteFromHtml(html, fallbackNoteId = '', pageUrl = '') {
       0,
   );
   const duration = rawDuration > 1000 ? Math.round(rawDuration / 1000) : Math.round(rawDuration);
+
+  // 下载视频按分辨率/码率从高到低排，同画质优先 H.264 兼容流
+  const descCandidates = [...streamCandidates].sort((a, b) => {
+    const pxDiff = b.width * b.height - a.width * a.height;
+    if (pxDiff !== 0) return pxDiff;
+    if (b.bitrate !== a.bitrate) return b.bitrate - a.bitrate;
+    return (b.codec === 'avc' ? 1 : 0) - (a.codec === 'avc' ? 1 : 0);
+  });
+  const seenQuality = new Set();
+  const videoQualities = [];
+  for (const entry of descCandidates) {
+    const primary = entry.urls[0];
+    if (!primary || seenQuality.has(primary)) continue;
+    seenQuality.add(primary);
+    const shortSide = Math.min(entry.width || 0, entry.height || 0) || entry.height || entry.width;
+    const label = shortSide >= 1080 ? '1080P 原画' : shortSide >= 720 ? '720P 高清' : shortSide >= 540 ? '540P 标清' : '原生无水印原画';
+    videoQualities.push({
+      id: `xhs-${videoQualities.length}-${entry.codec}`,
+      quality: label,
+      width: entry.width,
+      height: entry.height,
+      bandwidth: entry.bitrate,
+      codec: entry.codec,
+      codecLabel: entry.codecLabel,
+      codecDesc: entry.codec === 'hevc' ? '体积更小' : entry.codec === 'av1' ? '高压缩率' : '通用兼容',
+      estimatedBytes: entry.size || (entry.bitrate > 0 && duration > 0 ? Math.round((entry.bitrate * duration) / 8) : 0),
+      urls: entry.urls,
+      watermarkFree: true,
+    });
+  }
+  if (!videoQualities.length && originFallbackUrl) {
+    videoQualities.push({
+      id: 'xhs-origin-avc',
+      quality: '原生无水印原画',
+      width: 0,
+      height: 0,
+      bandwidth: 0,
+      codec: 'avc',
+      codecLabel: 'H.264',
+      codecDesc: '通用兼容',
+      estimatedBytes: 0,
+      urls: [originFallbackUrl],
+      watermarkFree: true,
+    });
+  }
 
   return {
     noteId,
@@ -126,6 +205,9 @@ function parseXhsNoteFromHtml(html, fallbackNoteId = '', pageUrl = '') {
     pageUrl: pageUrl || (noteId ? `https://www.xiaohongshu.com/explore/${noteId}` : ''),
     isVideo,
     videoUrls,
+    videoQualities,
+    imageUrls,
+    livePhotoUrls,
   };
 }
 
@@ -210,6 +292,23 @@ async function fetchXhsNote(
         pageUrl: noteUrl,
         isVideo: true,
         videoUrls: sniffed.mediaUrls,
+        videoQualities: [
+          {
+            id: 'xhs-sniff-avc',
+            quality: '原生无水印原画',
+            width: 0,
+            height: 0,
+            bandwidth: 0,
+            codec: 'avc',
+            codecLabel: 'H.264',
+            codecDesc: '通用兼容',
+            estimatedBytes: 0,
+            urls: sniffed.mediaUrls,
+            watermarkFree: true,
+          },
+        ],
+        imageUrls: (meta && meta.imageUrls) || [],
+        livePhotoUrls: (meta && meta.livePhotoUrls) || [],
       };
     }
   }

@@ -497,6 +497,85 @@ function tokensToCues(transcription) {
 }
 
 /** 一条龙：准备模型 → 解码 → 识别。临时文件放在 workDir，结束后清理。 */
+/** 用 ffmpeg silencedetect 探测长音频中的自然停顿点（秒）。 */
+async function detectSilencePoints({ ffmpegPath, inputPath, noiseDb = -35, minDurationSec = 0.6, signal } = {}) {
+  if (!ffmpegPath || !inputPath || !fs.existsSync(inputPath)) return [];
+  let stderr = '';
+  try {
+    await runProcess(
+      ffmpegPath,
+      ['-hide_banner', '-i', inputPath, '-af', `silencedetect=n=${noiseDb}dB:d=${minDurationSec}`, '-f', 'null', '-'],
+      {
+        signal,
+        onStderr: (chunk) => {
+          if (stderr.length < 131072) stderr += chunk;
+        },
+      },
+    );
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    return [];
+  }
+  const points = [];
+  const re = /silence_end:\s*([\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/g;
+  let m;
+  while ((m = re.exec(stderr)) !== null) {
+    const end = Number(m[1]);
+    const dur = Number(m[2]);
+    if (Number.isFinite(end) && Number.isFinite(dur)) {
+      points.push(Math.max(0, Number((end - dur / 2).toFixed(2))));
+    }
+  }
+  return points.sort((a, b) => a - b);
+}
+
+/**
+ * 纯函数：将超长音频按自然静音停顿点划分为语义完整的若干段（默认目标 10 分钟，区间 7~15 分钟），
+ * 避免单段超过 30 分钟导致 Whisper 上下文漂移或重复幻觉，同时支持流式汇报进度与精准 ETA。
+ */
+function planAudioSegments(
+  totalSec,
+  silencePoints = [],
+  { longThresholdSec = 1800, chunkTargetSec = 600, minChunkSec = 420, maxChunkSec = 900 } = {},
+) {
+  const safeTotal = Math.max(0, Number(totalSec) || 0);
+  if (safeTotal <= 0) return [];
+  if (safeTotal <= longThresholdSec) return [{ startSec: 0, endSec: safeTotal }];
+
+  const silences = (Array.isArray(silencePoints) ? silencePoints : [])
+    .map(Number)
+    .filter((t) => Number.isFinite(t) && t > 0 && t < safeTotal)
+    .sort((a, b) => a - b);
+
+  const segments = [];
+  let cursor = 0;
+  while (cursor < safeTotal - 1) {
+    if (safeTotal - cursor <= maxChunkSec) {
+      segments.push({ startSec: cursor, endSec: safeTotal });
+      break;
+    }
+    const minCut = cursor + minChunkSec;
+    const targetCut = cursor + chunkTargetSec;
+    const maxCut = Math.min(safeTotal - 30, cursor + maxChunkSec);
+    let bestCut = null;
+    let bestDist = Infinity;
+    for (const sp of silences) {
+      if (sp < minCut || sp > maxCut) continue;
+      const dist = Math.abs(sp - targetCut);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestCut = sp;
+      }
+    }
+    const cut = bestCut !== null ? bestCut : targetCut;
+    segments.push({ startSec: cursor, endSec: cut });
+    cursor = cut;
+  }
+  return segments;
+}
+
+const LONG_AUDIO_SPLIT_THRESHOLD_MS = 30 * 60 * 1000;
+
 async function transcribeAudio({
   audioPath,
   modelsDir,
@@ -528,10 +607,65 @@ async function transcribeAudio({
       : await ensureModel(modelsDir, modelId, { signal, onProgress: (progress) => onEvent({ type: 'model', ...progress }) });
 
   let wavPath = null;
+  const chunkFiles = [];
   try {
     const decoded = await decodeToWav({ ffmpegPath, inputPath: audioPath, workDir, startSec, endSec, signal });
     wavPath = decoded.wavPath;
+    const offset = decoded.offsetSec || 0;
     onEvent({ type: 'asr', durationMs: decoded.durationMs });
+
+    // 超过 30 分钟的超长音频：按自然静音停顿点切分为 10~15 分钟语义完整段逐段识别
+    if (decoded.durationMs > LONG_AUDIO_SPLIT_THRESHOLD_MS) {
+      const totalSec = decoded.durationMs / 1000;
+      const silences = await detectSilencePoints({ ffmpegPath, inputPath: wavPath, signal });
+      const segments = planAudioSegments(totalSec, silences);
+      if (segments.length > 1) {
+        const allCues = [];
+        let totalElapsedMs = 0;
+        for (let i = 0; i < segments.length; i += 1) {
+          throwIfAborted(signal);
+          const seg = segments[i];
+          const segDir = path.join(workDir, `seg-${i + 1}`);
+          fs.mkdirSync(segDir, { recursive: true });
+          const segWav = path.join(segDir, 'audio.wav');
+          chunkFiles.push(segDir);
+          await runProcess(
+            ffmpegPath,
+            ['-hide_banner', '-y', '-ss', String(seg.startSec), '-t', String(seg.endSec - seg.startSec), '-i', wavPath, '-c', 'copy', segWav],
+            { signal },
+          );
+          const segDurMs = Math.max(1000, Math.round((seg.endSec - seg.startSec) * 1000));
+          const part = await transcribeWav({
+            whisperPath,
+            modelPath: resolvedModelFile,
+            wavPath: segWav,
+            workDir: segDir,
+            language,
+            hotwords,
+            signal,
+            durationMs: segDurMs,
+            onProgress: (segPct) => {
+              const segWeight = (seg.endSec - seg.startSec) / totalSec;
+              const basePct = (seg.startSec / totalSec) * 100;
+              onEvent({
+                type: 'progress',
+                percent: Math.min(99, Math.round(basePct + segPct * segWeight)),
+                segmentIndex: i + 1,
+                segmentTotal: segments.length,
+              });
+            },
+          });
+          totalElapsedMs += part.totalMs || 0;
+          const baseShift = offset + seg.startSec;
+          for (const cue of part.cues) {
+            allCues.push({ ...cue, start: cue.start + baseShift, end: cue.end + baseShift });
+          }
+        }
+        onEvent({ type: 'progress', percent: 100 });
+        return { cues: allCues, model, totalMs: totalElapsedMs };
+      }
+    }
+
     const recognized = await transcribeWav({
       whisperPath,
       modelPath: resolvedModelFile,
@@ -543,7 +677,6 @@ async function transcribeAudio({
       durationMs: decoded.durationMs,
       onProgress: (percent) => onEvent({ type: 'progress', percent }),
     });
-    const offset = decoded.offsetSec || 0;
     const cues =
       offset > 0
         ? recognized.cues.map((cue) => ({ ...cue, start: cue.start + offset, end: cue.end + offset }))
@@ -554,6 +687,9 @@ async function transcribeAudio({
     if (process.env.BILI_TRANSCRIPT_KEEP_TEMP !== '1') {
       if (wavPath) await fsp.rm(wavPath, { force: true }).catch(() => {});
       await fsp.rm(path.join(workDir, 'transcript.json'), { force: true }).catch(() => {});
+      for (const segDir of chunkFiles) {
+        await fsp.rm(segDir, { recursive: true, force: true }).catch(() => {});
+      }
     }
   }
 }
@@ -573,6 +709,8 @@ module.exports = {
   getStorageStats,
   ensureModel,
   decodeToWav,
+  detectSilencePoints,
+  planAudioSegments,
   transcribeWav,
   tokensToCues,
   transcribeAudio,

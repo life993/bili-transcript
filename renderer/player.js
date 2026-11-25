@@ -57,7 +57,18 @@
       }
     }
 
+    let loadedKey = '';
+    let loadingOnline = false;
+
+    function getResultKey(result) {
+      if (!result) return '';
+      const v = result.video || {};
+      return `${result.source || ''}:${result.localPath || v.bvid || v.aid || result.pageUrl || ''}:${(result.page && result.page.cid) || 0}`;
+    }
+
     function reset() {
+      loadedKey = '';
+      loadingOnline = false;
       audioEl.pause();
       audioEl.removeAttribute('src');
       audioEl.load();
@@ -81,6 +92,7 @@
         reset();
         return;
       }
+      loadedKey = getResultKey(result);
       audioEl.pause();
       audioEl.src = mediaUrl;
       audioEl.playbackRate = Number(speedEl.value) || 1;
@@ -110,11 +122,41 @@
       syncTime(next);
     }
 
-    function jumpToTimestamp(result, seconds) {
+    async function jumpToTimestamp(result, seconds, { historyId = null, preferExternal = false } = {}) {
       if (!result || !Number.isFinite(seconds)) return;
       if (result.source === 'local') {
         if (seekTo(seconds)) onToast?.(`已跳转至 ${formatClock(seconds)} 处回听`);
         return;
+      }
+      const key = getResultKey(result);
+      // 在线视频：按需在工作台内原位回听对照（按住 Shift/Alt 点击时直接外部浏览器打开）
+      if (!preferExternal && api && typeof api.prepareOnlinePreview === 'function' && result.source !== 'xhs-note' && result.source !== 'weixin-article') {
+        if (audioEl.src && loadedKey === key) {
+          if (seekTo(seconds)) onToast?.(`已定位至 ${formatClock(seconds)} 原位回听`);
+          return;
+        }
+        if (!loadingOnline) {
+          loadingOnline = true;
+          onToast?.(`正在加载原声，准备定位到 ${formatClock(seconds)}…`);
+          try {
+            const reply = await api.prepareOnlinePreview({ historyId });
+            if (reply && reply.ok && reply.url) {
+              loadedKey = key;
+              audioEl.pause();
+              audioEl.src = reply.url;
+              audioEl.playbackRate = Number(speedEl.value) || 1;
+              bar.hidden = false;
+              syncPlayState();
+              seekTo(seconds);
+              onToast?.(`已开启原位回听（${formatClock(seconds)}）`);
+              return;
+            }
+          } catch {
+            // 降级外部打开
+          } finally {
+            loadingOnline = false;
+          }
+        }
       }
       if (result.pageUrl) {
         let targetUrl = result.pageUrl;

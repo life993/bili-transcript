@@ -121,6 +121,19 @@ const BUILTIN_TEMPLATES = Object.freeze([
       '2. 段落短小清晰（每段不超过 120 字），适当加二级小标题划分内容；\n' +
       '3. 保持客观准确，不夸大、不编造内容；直接输出成品正文。',
   },
+  {
+    id: 'bilingual-srt',
+    name: '双语字幕翻译 (SRT)',
+    hint: '时间轴 100% 保真，逐条生成中英双语对照 SRT（可无损内嵌进 MP4）',
+    chunkable: true,
+    markdownOutput: false,
+    srtOutput: true,
+    prompt:
+      '你是一位专业影视字幕译者。请将下面标准 SRT 字幕翻译成高质量中英双语对照 SRT：\n' +
+      '1. 严格保留每一条的序号与时间码（HH:MM:SS,mmm --> HH:MM:SS,mmm），绝不合并、删减或篡改时间码；\n' +
+      '2. 若原文为英文/外文，每条保留原文并在下一行给出地道自然的简体中文译文；若原文为中文，则在下一行给出地道简洁的英文译文；\n' +
+      '3. 只输出标准双语 SRT 纯文本，不要包裹 Markdown 代码块，不要附加任何解释说明。',
+  },
 ]);
 
 function isLoopbackHost(host) {

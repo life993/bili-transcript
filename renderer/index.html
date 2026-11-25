@@ -118,6 +118,23 @@
   <symbol id="i-arrow-right" viewBox="0 0 24 24">
     <path d="M5 12h14M13.5 6.5 19 12l-5.5 5.5" />
   </symbol>
+  <symbol id="i-video" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
+    <path d="m10 9.4 5 2.6-5 2.6V9.4Z" />
+  </symbol>
+  <symbol id="i-package" viewBox="0 0 24 24">
+    <path d="M12 3.5 20 7.8v8.4L12 20.5 4 16.2V7.8L12 3.5Z" />
+    <path d="M12 12 20 7.8M12 12 4 7.8M12 12v8.5" />
+  </symbol>
+  <symbol id="i-image" viewBox="0 0 24 24">
+    <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+    <circle cx="9" cy="10" r="1.4" />
+    <path d="m20.5 15.5-4.4-4.2-4.6 4.4-2.3-2.1L3.5 18" />
+  </symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24">
+    <path d="M12 3.5 19 6.3v5.4c0 4.4-2.9 7.6-7 8.8-4.1-1.2-7-4.4-7-8.8V6.3L12 3.5Z" />
+    <path d="m9 12.2 2.1 2.1 4.1-4.3" />
+  </symbol>
 </svg>
 
 <header class="topbar">
@@ -143,12 +160,13 @@
       <svg id="themeIcon" class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
     </button>
     <span class="topbar-divider" aria-hidden="true"></span>
-    <button id="accountsBtn" class="btn btn-ghost btn-small btn-icon accounts-btn" title="平台账号管理（B 站 / 抖音 / 小红书）" aria-label="平台账号管理">
+    <button id="accountsBtn" class="btn btn-ghost btn-small btn-icon accounts-btn" title="平台账号管理（B 站 / 抖音 / 小红书 / 快手 / 微信）" aria-label="平台账号管理">
       <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
       <span id="accountsDot" class="accounts-dot" hidden aria-hidden="true"></span>
     </button>
-    <button id="settingsBtn" class="btn btn-ghost btn-small" title="设置（⌘,）">
+    <button id="settingsBtn" class="btn btn-ghost btn-small settings-btn-rel" title="设置（⌘,）">
       <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>设置
+      <span id="updateDot" class="accounts-dot is-update-dot" hidden aria-hidden="true"></span>
     </button>
   </div>
 </header>
@@ -157,14 +175,14 @@
   <div class="composer-inner">
     <div class="hero-head">
       <h1 class="hero-title">把视频里的声音，变成能读的文稿</h1>
-      <p class="hero-subtitle">离线精准转写 · 原声对照 · AI 润色摘要 · 多格式导出</p>
+      <p class="hero-subtitle">离线精准转写 · 原生无水印下载 · AI 润色摘要 · 多格式导出</p>
     </div>
     <form id="extractForm" class="input-row">
       <span class="composer-lead-icon" aria-hidden="true">
         <svg class="icon"><use href="#i-link"></use></svg>
       </span>
       <div class="input-box">
-        <input id="urlInput" type="text" inputmode="url" placeholder="粘贴 B 站 / 抖音 / 小红书视频链接，或直接拖入本地 MP4 / MP3" autocomplete="off" spellcheck="false" aria-label="视频链接">
+        <input id="urlInput" type="text" inputmode="url" placeholder="粘贴 B 站 / 抖音 / 小红书 / 快手 / 公众号链接，或直接拖入本地音视频" autocomplete="off" spellcheck="false" aria-label="视频链接">
         <span id="inputPlatformTag" class="input-platform-tag" hidden></span>
         <button type="button" id="clearInputBtn" class="input-clear" hidden aria-label="清空输入" title="清空">
           <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
@@ -203,10 +221,38 @@
           </div>
         </div>
       </div>
-      <button type="submit" id="extractBtn" class="btn btn-primary composer-submit">
-        <span>提取文稿</span>
-        <svg class="icon icon-submit" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
-      </button>
+      <div class="composer-submit-group">
+        <button type="submit" id="extractBtn" class="btn btn-primary composer-submit">
+          <span>提取文稿</span>
+          <svg class="icon icon-submit" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+        </button>
+        <button type="button" id="quickDownloadMenuBtn" class="btn btn-primary composer-submit-caret" aria-haspopup="true" aria-expanded="false" aria-controls="quickDownloadMenu" title="更多操作：直接下载无损视频、原声音频或无水印原图">
+          <svg class="icon icon-caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+        </button>
+        <div id="quickDownloadMenu" class="quick-download-menu" hidden role="menu" aria-label="快捷下载选项">
+          <button type="button" class="quick-menu-item" data-quick-action="video" role="menuitem">
+            <svg class="icon" aria-hidden="true"><use href="#i-video"></use></svg>
+            <span>
+              <strong>直接下载无损视频</strong>
+              <small>原生无水印 MP4 · 可选画质与编码</small>
+            </span>
+          </button>
+          <button type="button" class="quick-menu-item" data-quick-action="audio" role="menuitem">
+            <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg>
+            <span>
+              <strong>仅下载原声音频</strong>
+              <small>高音质 MP3 / M4A 无损直出</small>
+            </span>
+          </button>
+          <button type="button" class="quick-menu-item" data-quick-action="images" role="menuitem">
+            <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
+            <span>
+              <strong>保存高清封面 / 无水印原图</strong>
+              <small>高清封面 · 小红书 / 抖音图集</small>
+            </span>
+          </button>
+        </div>
+      </div>
     </form>
     <div id="clipboardBanner" class="clipboard-banner" hidden>
       <span class="clipboard-banner-text">检测到剪贴板里的<span id="clipboardPlatform">视频</span>链接：<strong id="clipboardPreview"></strong></span>
@@ -231,7 +277,7 @@
             <span class="source-name">B 站</span>
             <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
           </div>
-          <span class="source-desc">字幕优先 · 多 P 选集</span>
+          <span class="source-desc">字幕优先 · 合集收藏夹</span>
         </button>
         <button type="button" class="source-card" data-source-hint="douyin">
           <div class="source-card-top">
@@ -239,7 +285,7 @@
             <span class="source-name">抖音</span>
             <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
           </div>
-          <span class="source-desc">分享口令 · 短链直提</span>
+          <span class="source-desc">分享口令 · 无水印原片</span>
         </button>
         <button type="button" class="source-card" data-source-hint="xiaohongshu">
           <div class="source-card-top">
@@ -247,7 +293,23 @@
             <span class="source-name">小红书</span>
             <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
           </div>
-          <span class="source-desc">视频转写 · 图文笔记</span>
+          <span class="source-desc">视频转写 · 图文与原图</span>
+        </button>
+        <button type="button" class="source-card" data-source-hint="kuaishou">
+          <div class="source-card-top">
+            <span class="source-dot is-kuaishou" aria-hidden="true"></span>
+            <span class="source-name">快手</span>
+            <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </div>
+          <span class="source-desc">短链口令 · 无水印直提</span>
+        </button>
+        <button type="button" class="source-card" data-source-hint="weixin">
+          <div class="source-card-top">
+            <span class="source-dot is-weixin" aria-hidden="true"></span>
+            <span class="source-name">微信生态</span>
+            <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </div>
+          <span class="source-desc">公众号文章 · 视频号助手</span>
         </button>
         <button type="button" id="emptyPickLocalBtn" class="source-card is-local">
           <div class="source-card-top">
@@ -301,8 +363,8 @@
       <div class="panel-text">
         <div class="pages-head">
           <div>
-            <strong>这个视频有 <span id="pageCount"></span> 个分 P</strong>
-            <p class="muted">单选可直接提取（或双击），多选可一键加入批量队列并合并导出。</p>
+            <strong id="pagesHeading">这个视频有 <span id="pageCount"></span> 个分 P</strong>
+            <p id="pagesSubhead" class="muted">单选可直接提取（或双击），多选可一键加入批量队列并合并导出。</p>
           </div>
           <div class="pages-tools">
             <button type="button" id="pagesSelectAllBtn" class="btn btn-ghost btn-small">全选</button>
@@ -334,6 +396,11 @@
             <p id="videoMeta" class="muted"></p>
             <select id="pageSwitchSelect" class="inline-select" hidden aria-label="切换分 P" title="快速切换到其他分 P"></select>
             <select id="subtitleSwitchSelect" class="inline-select" hidden aria-label="切换字幕轨道" title="切换该视频的其他字幕轨道"></select>
+          </div>
+          <div id="resultTagsRow" class="result-tags-row" hidden>
+            <div id="resultTagsList" class="result-tags-list"></div>
+            <button type="button" id="addTagBtn" class="tag-add-btn" title="给这篇文稿添加自定义知识库标签">+ 标签</button>
+            <input type="text" id="tagInput" class="tag-inline-input" placeholder="输入标签，回车添加" hidden autocomplete="off" spellcheck="false" aria-label="输入自定义标签">
           </div>
         </div>
         <button id="openVideoBtn" class="btn btn-ghost btn-small">
@@ -493,55 +560,164 @@
           <button class="btn" data-format="srt" title="按原始语音时间轴导出标准 SRT 字幕文件">字幕 SRT</button>
           <span id="audioDownloadSep" class="export-sep" aria-hidden="true"></span>
           <div id="audioDownloadWrap" class="audio-download-wrap">
-            <button type="button" id="audioDownloadBtn" class="btn audio-download-btn" aria-haspopup="true" aria-expanded="false" aria-controls="audioDownloadPopover" title="将当前视频或本地文件的原声保存为 MP3 / M4A 音频">
-              <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg>
-              <span>下载音频</span>
+            <button type="button" id="audioDownloadBtn" class="btn audio-download-btn" aria-haspopup="true" aria-expanded="false" aria-controls="audioDownloadPopover" title="下载无损无水印原视频、原声音频、高清原图或一键素材包">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+              <span id="mediaDownloadBtnLabel">下载媒体</span>
               <svg class="icon icon-caret" aria-hidden="true"><use href="#i-chevron-up"></use></svg>
             </button>
             <div id="audioProgressPill" class="audio-progress-pill" hidden role="status" aria-live="polite">
               <span id="audioProgressFill" class="audio-progress-fill" aria-hidden="true"></span>
               <span class="audio-progress-inner">
-                <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
                 <span id="audioProgressText" class="audio-progress-text">准备中…</span>
                 <button type="button" id="cancelAudioDownloadBtn" class="audio-progress-cancel">取消</button>
               </span>
             </div>
-            <div id="audioDownloadPopover" class="audio-download-popover" hidden role="region" aria-label="下载原声音频">
-              <div class="audio-pop-head">
-                <strong>下载原声音频</strong>
-                <p id="audioSourceHint" class="muted small">按需拉取原声并保存至本地</p>
+            <div id="audioDownloadPopover" class="audio-download-popover" hidden role="region" aria-label="媒体下载中心">
+              <div class="media-seg" id="mediaDownloadTabs" role="tablist" aria-label="下载类型">
+                <button type="button" class="media-seg-btn is-selected" data-media-tab="video" role="tab" aria-selected="true">视频 MP4</button>
+                <button type="button" class="media-seg-btn" data-media-tab="audio" role="tab" aria-selected="false">音频</button>
+                <button type="button" class="media-seg-btn" data-media-tab="bundle" role="tab" aria-selected="false">素材包</button>
               </div>
+
               <div id="audioPreviewNotice" class="audio-preview-notice" hidden role="status">
                 <p id="audioPreviewNoticeText" class="audio-preview-notice-text"></p>
                 <div id="audioPreviewNoticeActions" class="audio-preview-notice-actions"></div>
               </div>
-              <div class="audio-pop-section">
-                <span class="audio-pop-label">音频格式</span>
-                <div class="audio-fmt-group" role="radiogroup" aria-label="选择音频格式">
-                  <button type="button" class="audio-fmt-opt is-selected" data-audio-format="mp3" role="radio" aria-checked="true">
-                    <strong>MP3</strong>
-                    <span>通用高音质</span>
-                  </button>
-                  <button type="button" class="audio-fmt-opt" data-audio-format="m4a" role="radio" aria-checked="false">
-                    <strong>M4A</strong>
-                    <span id="audioM4aTag">更小更保真</span>
+
+              <!-- 面板 1：无损无水印视频 MP4 -->
+              <div id="mediaPaneVideo" class="media-pane" data-media-pane="video">
+                <div class="media-badge-row">
+                  <span id="videoWatermarkBadge" class="media-wm-badge">
+                    <svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+                    <span id="videoWatermarkText">原生无水印原流 · 零重编码封装</span>
+                  </span>
+                  <button type="button" id="videoRefreshStreamsBtn" class="media-icon-btn" title="重新探测清晰度">
+                    <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
                   </button>
                 </div>
-                <p id="audioFormatHint" class="audio-pop-hint muted small">约 192 kbps，兼容微信、手机与所有剪辑软件</p>
-              </div>
-              <div class="audio-pop-section">
-                <span class="audio-pop-label">截取片段 <span class="muted">（可选，留空下载完整音频）</span></span>
-                <div class="audio-slice-row">
-                  <input type="text" id="audioSliceStart" class="audio-slice-input" placeholder="00:00" autocomplete="off" spellcheck="false" aria-label="起始时间">
-                  <span class="muted small">至</span>
-                  <input type="text" id="audioSliceEnd" class="audio-slice-input" placeholder="完整结束" autocomplete="off" spellcheck="false" aria-label="结束时间">
+                <div class="audio-pop-section">
+                  <span class="audio-pop-label">清晰度与编码</span>
+                  <select id="videoQualitySelect" class="setting-select media-full-select" aria-label="选择视频清晰度与编码">
+                    <option value="">正在探测可用画质…</option>
+                  </select>
+                  <p id="videoQualityHint" class="audio-pop-hint muted small">默认无损封装 MP4，保留 100% 原始画质与高音质原声</p>
+                </div>
+                <div class="audio-pop-section">
+                  <span class="audio-pop-label">截取片段 <span class="muted">（可选，留空下载完整视频）</span></span>
+                  <div class="audio-slice-row">
+                    <input type="text" id="videoSliceStart" class="audio-slice-input" placeholder="00:00" autocomplete="off" spellcheck="false" aria-label="视频起始时间">
+                    <span class="muted small">至</span>
+                    <input type="text" id="videoSliceEnd" class="audio-slice-input" placeholder="完整结束" autocomplete="off" spellcheck="false" aria-label="视频结束时间">
+                  </div>
+                </div>
+                <label id="videoEmbedSubRow" class="media-check-row" hidden>
+                  <input type="checkbox" id="videoEmbedSub">
+                  <span>内嵌开关式软字幕轨 <span class="muted small">（无损封装，播放器可开关）</span></span>
+                </label>
+                <details id="videoWatermarkAdvanced" class="media-advanced">
+                  <summary>高级：处理画面硬烧录角标（可选）</summary>
+                  <p class="muted small media-adv-tip">原生原流已无平台水印；此处仅用于裁切或淡化 UP 主剪辑时压进画面的静态台标，开启后将重编码。</p>
+                  <select id="videoWatermarkMode" class="setting-select media-full-select" aria-label="硬角标处理预设">
+                    <option value="none">关闭（100% 零重编码无损直通）</option>
+                    <option value="crop-bottom">底部轻裁切 8%（去除底部硬字幕/条幅）</option>
+                    <option value="crop-top">顶部轻裁切 8%（去除顶部角标条）</option>
+                    <option value="delogo-tr">淡化右上角静态台标（delogo）</option>
+                    <option value="delogo-tl">淡化左上角静态台标（delogo）</option>
+                    <option value="delogo-br">淡化右下角静态台标（delogo）</option>
+                  </select>
+                </details>
+                <div class="audio-pop-foot">
+                  <button type="button" id="videoStartDownloadBtn" class="btn btn-primary audio-start-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                    <span id="videoStartDownloadLabel">保存无水印 MP4</span>
+                  </button>
                 </div>
               </div>
-              <div class="audio-pop-foot">
-                <button type="button" id="audioStartDownloadBtn" class="btn btn-primary audio-start-btn">
-                  <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-                  <span id="audioStartDownloadLabel">保存 MP3 音频</span>
-                </button>
+
+              <!-- 面板 2：原声音频 -->
+              <div id="mediaPaneAudio" class="media-pane" data-media-pane="audio" hidden>
+                <div class="audio-pop-head">
+                  <strong>下载原声音频</strong>
+                  <p id="audioSourceHint" class="muted small">按需拉取原声并保存至本地</p>
+                </div>
+                <div class="audio-pop-section">
+                  <span class="audio-pop-label">音频格式</span>
+                  <div class="audio-fmt-group" role="radiogroup" aria-label="选择音频格式">
+                    <button type="button" class="audio-fmt-opt is-selected" data-audio-format="mp3" role="radio" aria-checked="true">
+                      <strong>MP3</strong>
+                      <span>通用高音质</span>
+                    </button>
+                    <button type="button" class="audio-fmt-opt" data-audio-format="m4a" role="radio" aria-checked="false">
+                      <strong>M4A</strong>
+                      <span id="audioM4aTag">更小更保真</span>
+                    </button>
+                  </div>
+                  <p id="audioFormatHint" class="audio-pop-hint muted small">约 192 kbps，兼容微信、手机与所有剪辑软件</p>
+                </div>
+                <div class="audio-pop-section">
+                  <span class="audio-pop-label">截取片段 <span class="muted">（可选，留空下载完整音频）</span></span>
+                  <div class="audio-slice-row">
+                    <input type="text" id="audioSliceStart" class="audio-slice-input" placeholder="00:00" autocomplete="off" spellcheck="false" aria-label="起始时间">
+                    <span class="muted small">至</span>
+                    <input type="text" id="audioSliceEnd" class="audio-slice-input" placeholder="完整结束" autocomplete="off" spellcheck="false" aria-label="结束时间">
+                  </div>
+                </div>
+                <div class="audio-pop-foot">
+                  <button type="button" id="audioStartDownloadBtn" class="btn btn-primary audio-start-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                    <span id="audioStartDownloadLabel">保存 MP3 音频</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 面板 3：一键素材包 / 无水印原图 -->
+              <div id="mediaPaneBundle" class="media-pane" data-media-pane="bundle" hidden>
+                <div class="audio-pop-head">
+                  <strong id="bundlePaneTitle">一键素材包</strong>
+                  <p id="bundlePaneHint" class="muted small">自动新建同名文件夹，将勾选的音视频、原图与文稿一次归档</p>
+                </div>
+                <div class="media-bundle-grid">
+                  <label class="media-bundle-opt" id="bundleOptVideo">
+                    <input type="checkbox" id="bundleIncVideo" checked>
+                    <span>无水印视频 <small class="muted">MP4</small></span>
+                  </label>
+                  <label class="media-bundle-opt" id="bundleOptAudio">
+                    <input type="checkbox" id="bundleIncAudio" checked>
+                    <span>原声音频 <small class="muted">M4A</small></span>
+                  </label>
+                  <label class="media-bundle-opt" id="bundleOptCover">
+                    <input type="checkbox" id="bundleIncCover" checked>
+                    <span id="bundleCoverLabel">高清封面</span>
+                  </label>
+                  <label class="media-bundle-opt" id="bundleOptSrt">
+                    <input type="checkbox" id="bundleIncSrt" checked>
+                    <span>时间轴字幕 <small class="muted">SRT</small></span>
+                  </label>
+                  <label class="media-bundle-opt" id="bundleOptMd">
+                    <input type="checkbox" id="bundleIncMd" checked>
+                    <span>文稿 <small class="muted">Markdown</small></span>
+                  </label>
+                  <label class="media-bundle-opt" id="bundleOptDocx">
+                    <input type="checkbox" id="bundleIncDocx">
+                    <span>文稿 <small class="muted">Word</small></span>
+                  </label>
+                </div>
+                <label class="media-check-row media-bundle-kf-row" id="bundleOptKeyframes">
+                  <input type="checkbox" id="bundleIncKeyframes">
+                  <span>附带视频关键帧插图 <span class="muted small">（自动嵌入 MD / Word）</span></span>
+                </label>
+                <div class="audio-pop-foot media-bundle-foot">
+                  <button type="button" id="imagesOnlyDownloadBtn" class="btn btn-small" title="仅将高清封面或无水印图集原图保存到本地">
+                    <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
+                    <span id="imagesOnlyBtnLabel">仅存封面/原图</span>
+                  </button>
+                  <button type="button" id="bundleStartDownloadBtn" class="btn btn-primary audio-start-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg>
+                    <span>保存素材包</span>
+                  </button>
+                </div>
+                <button type="button" id="syncVaultBtn" class="link small media-vault-link">同步当前文稿到 Obsidian / 本地知识库 →</button>
               </div>
             </div>
           </div>
@@ -565,7 +741,7 @@
     </div>
   </div>
   <div class="drawer-search">
-    <input id="historySearch" type="search" placeholder="搜索标题、UP 主…" autocomplete="off" aria-label="搜索历史记录">
+    <input id="historySearch" type="search" placeholder="全文搜索标题、作者或正文内容…" autocomplete="off" aria-label="全文搜索历史知识库">
   </div>
   <div id="historyList" class="history-list"></div>
 </aside>
@@ -659,6 +835,87 @@
   </form>
 </dialog>
 
+<!-- 快捷媒体下载弹窗（首页无需先转写文稿，直接无损无水印下载） -->
+<dialog id="quickDownloadDialog" class="dialog quick-dl-dialog">
+  <form method="dialog" class="dialog-body">
+    <div class="quick-dl-head">
+      <h2 id="quickDlHeading">直接下载无损视频</h2>
+      <span id="quickDlPlatformBadge" class="quick-dl-platform" hidden></span>
+    </div>
+
+    <div id="quickDlLoading" class="quick-dl-loading" hidden>
+      <span class="quick-dl-spinner" aria-hidden="true"></span>
+      <span>正在解析链接与可用无水印画质…</span>
+    </div>
+
+    <div id="quickDlError" class="audio-preview-notice" hidden role="alert">
+      <p id="quickDlErrorText" class="audio-preview-notice-text"></p>
+      <div id="quickDlErrorActions" class="audio-preview-notice-actions"></div>
+    </div>
+
+    <div id="quickDlBody" hidden>
+      <div class="quick-dl-card">
+        <img id="quickDlCover" class="quick-dl-cover" alt="" hidden referrerpolicy="no-referrer">
+        <div class="quick-dl-info">
+          <strong id="quickDlTitle" class="quick-dl-title"></strong>
+          <p id="quickDlMeta" class="muted small"></p>
+          <span id="quickDlWmBadge" class="media-wm-badge">
+            <svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+            <span id="quickDlWmText">原生无水印原流</span>
+          </span>
+        </div>
+      </div>
+
+      <div id="quickDlVideoOptions" class="quick-dl-section">
+        <span class="audio-pop-label">清晰度与编码</span>
+        <select id="quickDlQualitySelect" class="setting-select media-full-select" aria-label="快捷下载画质选择"></select>
+        <div class="audio-slice-row quick-dl-slice-row">
+          <input type="text" id="quickDlSliceStart" class="audio-slice-input" placeholder="起始 00:00（可选）" autocomplete="off" spellcheck="false" aria-label="快捷下载起始时间">
+          <span class="muted small">至</span>
+          <input type="text" id="quickDlSliceEnd" class="audio-slice-input" placeholder="完整结束" autocomplete="off" spellcheck="false" aria-label="快捷下载结束时间">
+        </div>
+      </div>
+
+      <div id="quickDlAudioOptions" class="quick-dl-section" hidden>
+        <span class="audio-pop-label">音频格式</span>
+        <div class="audio-fmt-group" role="radiogroup" aria-label="快捷下载音频格式">
+          <button type="button" class="audio-fmt-opt is-selected" data-quick-audio-fmt="mp3" role="radio" aria-checked="true">
+            <strong>MP3</strong>
+            <span>通用高音质</span>
+          </button>
+          <button type="button" class="audio-fmt-opt" data-quick-audio-fmt="m4a" role="radio" aria-checked="false">
+            <strong>M4A</strong>
+            <span id="quickDlM4aTag">更小更保真</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="quickDlImagesOptions" class="quick-dl-section" hidden>
+        <p id="quickDlImagesHint" class="muted small"></p>
+      </div>
+    </div>
+
+    <div id="quickDlProgressWrap" class="quick-dl-progress" hidden>
+      <div class="quick-dl-progress-track">
+        <div id="quickDlProgressFill" class="quick-dl-progress-fill"></div>
+      </div>
+      <div class="quick-dl-progress-row">
+        <span id="quickDlProgressText" class="muted small">准备中…</span>
+        <button type="button" id="quickDlCancelTaskBtn" class="link small">取消下载</button>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button value="close" id="quickDlCloseBtn" class="btn btn-ghost">关闭</button>
+      <button type="button" id="quickDlToTranscriptBtn" class="btn">改为提取文稿</button>
+      <button type="button" id="quickDlStartBtn" class="btn btn-primary" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+        <span id="quickDlStartLabel">保存无水印 MP4</span>
+      </button>
+    </div>
+  </form>
+</dialog>
+
 <!-- 批量粘贴链接弹窗 -->
 <dialog id="batchLinksDialog" class="dialog dialog-wide">
   <form method="dialog" class="dialog-body">
@@ -697,7 +954,10 @@
   <form method="dialog" class="dialog-body">
     <div class="dialog-head">
       <h2>设置</h2>
-      <span id="appVersion" class="muted small"></span>
+      <div class="dialog-head-version">
+        <button type="button" id="updateAvailableBtn" class="update-pill" hidden></button>
+        <span id="appVersion" class="muted small"></span>
+      </div>
     </div>
 
     <div class="settings-tabs" role="tablist" aria-label="设置分组">
@@ -805,6 +1065,16 @@
           </div>
         </div>
 
+        <div class="setting">
+          <div class="setting-row">
+            <div class="setting-path">
+              <strong>Obsidian / 本地知识库目录（可选）</strong><br>
+              <span id="knowledgeVaultText" class="muted small">未设置（一键同步含 YAML Frontmatter 的 Markdown）</span>
+            </div>
+            <button type="button" id="pickKnowledgeVaultBtn" class="btn btn-small">选择</button>
+          </div>
+        </div>
+
         <div class="setting setting-divider">
           <div class="setting-row">
             <div>
@@ -866,6 +1136,28 @@
           <div class="account-actions">
             <button type="button" id="accXhsLoginBtn" class="btn btn-small">网页登录</button>
             <button type="button" id="accXhsLogoutBtn" class="btn btn-danger-ghost btn-small" hidden>退出</button>
+          </div>
+        </div>
+
+        <div class="account-card">
+          <div>
+            <strong>快手（Kuaishou）</strong>
+            <div id="accKsStatus" class="muted small">未登录（默认先尝试免登录解析）</div>
+          </div>
+          <div class="account-actions">
+            <button type="button" id="accKsLoginBtn" class="btn btn-small">网页登录</button>
+            <button type="button" id="accKsLogoutBtn" class="btn btn-danger-ghost btn-small" hidden>退出</button>
+          </div>
+        </div>
+
+        <div class="account-card">
+          <div>
+            <strong>视频号创作者助手（微信）</strong>
+            <div id="accWxStatus" class="muted small">未登录（公众号文章无需登录，创作者后台作品需扫码）</div>
+          </div>
+          <div class="account-actions">
+            <button type="button" id="accWxLoginBtn" class="btn btn-small">扫码登录</button>
+            <button type="button" id="accWxLogoutBtn" class="btn btn-danger-ghost btn-small" hidden>退出</button>
           </div>
         </div>
       </div>
