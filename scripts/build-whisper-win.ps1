@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   在 Windows x64 上编译 whisper.cpp 命令行工具（whisper-cli.exe），并打包必需的 DLL 与 UTF-8 清单。
@@ -165,5 +165,5 @@ if ($LASTEXITCODE -ne 0 -or $HelpOut -notmatch '-ojf' -or $HelpOut -notmatch '-n
 }
 
 $PackedFiles = (Get-ChildItem -Path $OutDir -Include '*.exe', '*.dll' -File | Select-Object -ExpandProperty Name) -join ', '
-Write-Host "✔ 完成：$TargetExe"
-Write-Host "✔ 已就绪资源：$PackedFiles"
+Write-Host "[OK] 完成：$TargetExe"
+Write-Host "[OK] 已就绪资源：$PackedFiles"

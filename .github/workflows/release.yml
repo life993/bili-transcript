@@ -65,7 +65,7 @@ jobs:
 
       - name: Build whisper-cli.exe (Vulkan + CPU dynamic backends + UTF-8 manifest)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/build-whisper-win.ps1 -Force
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-whisper-win.ps1 -Force
 
       - name: Verify whisper-cli.exe & ffmpeg.exe presence
         shell: pwsh
