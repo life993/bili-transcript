@@ -29,7 +29,9 @@ test('历史记录：持久化、去重更新、草稿保存、删除与上限�
     const b = store.record(makeResult('BV1000000002', '视频二'), { sourceLabel: 'B 站字幕' });
     assert.equal(store.list().length, 2);
     assert.equal(store.list()[0].id, b.id, '最新的排在最前');
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    }
 
     // 同一视频重新提取覆盖更新并置顶，不重复创建条目
     const a2 = store.record(makeResult('BV1000000001', '视频一', '更新正文。'));

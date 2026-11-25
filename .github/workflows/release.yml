@@ -30,7 +30,7 @@ jobs:
         run: npm test
 
       - name: Build whisper-cli (Metal) & macOS DMG
-        run: npm run dist
+        run: npm run build:whisper && npx electron-builder --mac --arm64 --publish never
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
@@ -75,7 +75,7 @@ jobs:
           .\resources\whisper\whisper-cli.exe --help | Select-Object -First 15
 
       - name: Package Windows NSIS installer & Portable ZIP
-        run: npx electron-builder --win --x64
+        run: npx electron-builder --win --x64 --publish never
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

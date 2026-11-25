@@ -18,9 +18,9 @@
     "build:whisper": "bash scripts/build-whisper.sh",
     "build:whisper:win": "powershell -ExecutionPolicy Bypass -File scripts/build-whisper-win.ps1",
     "pack": "npm run build:whisper && electron-builder --mac --arm64 --dir",
-    "dist": "npm run build:whisper && electron-builder --mac --arm64",
+    "dist": "npm run build:whisper && electron-builder --mac --arm64 --publish never",
     "pack:win": "npm run build:whisper:win && electron-builder --win --x64 --dir",
-    "dist:win": "npm run build:whisper:win && electron-builder --win --x64"
+    "dist:win": "npm run build:whisper:win && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "docx": "^9.16.0",

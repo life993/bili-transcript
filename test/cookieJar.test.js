@@ -80,8 +80,10 @@ test('Cookie 罐：保存到磁盘后可以原样读回，文件仅当前用户�
     const jar = new CookieJar(file);
     jar.set('SESSDATA', 'secret', { domain: '.bilibili.com', secure: true });
     assert.equal(jar.save(), undefined);
-    const mode = fs.statSync(file).mode & 0o777;
-    assert.equal(mode, 0o600);
+    if (process.platform !== 'win32') {
+      const mode = fs.statSync(file).mode & 0o777;
+      assert.equal(mode, 0o600);
+    }
 
     const loaded = CookieJar.load(file);
     assert.equal(loaded.getCookieHeader(new URL('https://api.bilibili.com/x')), 'SESSDATA=secret');
