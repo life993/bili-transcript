@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' bili-media:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>视频文稿助手</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 图标：统一 1.6px 线宽的单色线条 -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24">
+    <path d="M5 8.5 3.4 5.6M13 8.5l1.6-2.9" />
+    <rect x="3" y="8.5" width="12" height="9" rx="3" />
+    <path d="M6.6 12.2v1.6M11.4 12.2v1.6" />
+    <path d="M18 9.5h3M17 12.5h4M18 15.5h3" />
+  </symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="2.8" />
+    <path d="M12 3.4 18.8 7.3v9.4L12 20.6l-6.8-3.9V7.3L12 3.4Z" />
+  </symbol>
+  <symbol id="i-user" viewBox="0 0 24 24">
+    <circle cx="12" cy="8.5" r="3.6" />
+    <path d="M4.8 19.4c.9-3.3 3.9-5 7.2-5s6.3 1.7 7.2 5" />
+  </symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24">
+    <rect x="6" y="5" width="12" height="15" rx="2" />
+    <path d="M9.5 5V3.8h5V5M9.5 10.5h5M9.5 14h5" />
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24">
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24">
+    <path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M4.5 19.5h15" />
+  </symbol>
+  <symbol id="i-external" viewBox="0 0 24 24">
+    <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24">
+    <path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1M19.2 4.6v4.2H15" />
+  </symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24">
+    <path d="M12 4.4 21 19.6H3L12 4.4ZM12 10v4.4M12 17.2v.2" />
+  </symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24">
+    <path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18v-10.5Z" />
+  </symbol>
+  <symbol id="i-history" viewBox="0 0 24 24">
+    <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9" />
+    <path d="M12 8v4.2l2.8 1.7" />
+  </symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24">
+    <path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h10" />
+    <path d="m17.5 15.5 2.5 2-2.5 2" />
+  </symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24">
+    <path d="M12 3.5 14 9l5.5 2-5.5 2-2 5.5L10 13l-5.5-2L10 9l2-5.5Z" />
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24">
+    <circle cx="10.8" cy="10.8" r="6" />
+    <path d="m15.3 15.3 4.2 4.2" />
+  </symbol>
+  <symbol id="i-close" viewBox="0 0 24 24">
+    <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 3v2M12 19v2M21 12h-2M5 12H3M18.4 5.6l-1.4 1.4M7 17l-1.4 1.4M18.4 18.4 17 17M7 7 5.6 5.6" />
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" />
+  </symbol>
+  <symbol id="i-file" viewBox="0 0 24 24">
+    <path d="M6.5 3.5h7.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z" />
+    <path d="M14 3.5V8h4M9.5 12.5h5M9.5 15.8h3.5" />
+  </symbol>
+  <symbol id="i-music" viewBox="0 0 24 24">
+    <path d="M9 17.5a2.2 2.2 0 1 1-2.2-2.2A2.2 2.2 0 0 1 9 17.5Zm9-2a2.2 2.2 0 1 1-2.2-2.2 2.2 2.2 0 0 1 2.2 2.2Z" />
+    <path d="M9 17.5V6.5l9-2v11" />
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24">
+    <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M7 7l1 12a1.5 1.5 0 0 0 1.5 1.4h5A1.5 1.5 0 0 0 16 19l1-12" />
+  </symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24">
+    <path d="M7 9H4V6M4.5 9a7.5 7.5 0 1 1 1.8 8.3" />
+  </symbol>
+  <symbol id="i-chevron-up" viewBox="0 0 24 24">
+    <path d="m6.5 14.5 5.5-5.5 5.5 5.5" />
+  </symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24">
+    <path d="m6.5 9.5 5.5 5.5 5.5-5.5" />
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24">
+    <path d="M7.5 5.5 18.5 12l-11 6.5V5.5Z" />
+  </symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24">
+    <path d="M8.5 5.5v13M15.5 5.5v13" />
+  </symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24">
+    <path d="M4.5 9V5.5h3.5M19.5 9V5.5H16M4.5 15v3.5h3.5M19.5 15v3.5H16" />
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="m5.5 12.5 4.2 4.2L18.5 7.8" />
+  </symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24">
+    <path d="M4.5 7h15M4.5 12h15M4.5 17h15" />
+    <circle cx="9" cy="7" r="2" fill="var(--surface)" />
+    <circle cx="15.5" cy="12" r="2" fill="var(--surface)" />
+    <circle cx="10.5" cy="17" r="2" fill="var(--surface)" />
+  </symbol>
+  <symbol id="i-link" viewBox="0 0 24 24">
+    <path d="M10.2 13.8a4.2 4.2 0 0 0 6 0l2.4-2.4a4.2 4.2 0 0 0-6-6l-1.3 1.3" />
+    <path d="M13.8 10.2a4.2 4.2 0 0 0-6 0l-2.4 2.4a4.2 4.2 0 0 0 6 6l1.3-1.3" />
+  </symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24">
+    <path d="M5 12h14M13.5 6.5 19 12l-5.5 5.5" />
+  </symbol>
+</svg>
+
+<header class="topbar">
+  <div class="brand" id="brandHome" title="回到首页">
+    <svg class="logo" aria-hidden="true"><use href="#i-logo"></use></svg>
+    <span>视频文稿助手</span>
+  </div>
+  <div class="topbar-actions">
+    <button id="queueBtn" class="btn btn-ghost btn-small" title="批量任务队列与合并导出（⇧⌘Q）">
+      <svg class="icon" aria-hidden="true"><use href="#i-queue"></use></svg>
+      <span>队列</span>
+      <span id="queueBadge" class="count-pill" hidden>0</span>
+    </button>
+    <button id="historyBtn" class="btn btn-ghost btn-small" title="查看最近提取的文稿（⇧⌘H）">
+      <svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg>
+      <span>历史</span>
+      <span id="historyBadge" class="count-pill" hidden>0</span>
+    </button>
+    <button id="localMediaBtn" class="btn btn-ghost btn-small" title="导入本地 MP4 / MP3 等音视频文件（⌘O）">
+      <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg>本地文件
+    </button>
+    <button id="themeToggleBtn" class="btn btn-ghost btn-small btn-icon" title="切换浅色 / 深色主题（⇧⌘D）" aria-label="切换主题">
+      <svg id="themeIcon" class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+    </button>
+    <span class="topbar-divider" aria-hidden="true"></span>
+    <button id="accountsBtn" class="btn btn-ghost btn-small btn-icon accounts-btn" title="平台账号管理（B 站 / 抖音 / 小红书）" aria-label="平台账号管理">
+      <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+      <span id="accountsDot" class="accounts-dot" hidden aria-hidden="true"></span>
+    </button>
+    <button id="settingsBtn" class="btn btn-ghost btn-small" title="设置（⌘,）">
+      <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>设置
+    </button>
+  </div>
+</header>
+
+<section class="composer">
+  <div class="composer-inner">
+    <div class="hero-head">
+      <h1 class="hero-title">把视频里的声音，变成能读的文稿</h1>
+      <p class="hero-subtitle">离线精准转写 · 原声对照 · AI 润色摘要 · 多格式导出</p>
+    </div>
+    <form id="extractForm" class="input-row">
+      <span class="composer-lead-icon" aria-hidden="true">
+        <svg class="icon"><use href="#i-link"></use></svg>
+      </span>
+      <div class="input-box">
+        <input id="urlInput" type="text" inputmode="url" placeholder="粘贴 B 站 / 抖音 / 小红书视频链接，或直接拖入本地 MP4 / MP3" autocomplete="off" spellcheck="false" aria-label="视频链接">
+        <span id="inputPlatformTag" class="input-platform-tag" hidden></span>
+        <button type="button" id="clearInputBtn" class="input-clear" hidden aria-label="清空输入" title="清空">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <span class="composer-sep" aria-hidden="true"></span>
+      <div class="extract-options-wrap">
+        <button type="button" id="extractOptionsBtn" class="composer-opt-btn" aria-haspopup="true" aria-expanded="false" aria-controls="extractOptionsPopover" title="提取选项：语音识别语种、忽略字幕、批量导入">
+          <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+          <span id="extractOptionsLabel">选项</span>
+          <svg class="icon icon-caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+        </button>
+        <div id="extractOptionsPopover" class="extract-options-popover" hidden role="region" aria-label="提取选项">
+          <div class="opt-row">
+            <div>
+              <strong>识别语种</strong>
+              <p class="muted small">本地语音识别默认使用的语言</p>
+            </div>
+            <select id="langQuickSelect" class="setting-select" aria-label="语音识别语种">
+              <option value="zh">中文（普通话）</option>
+              <option value="auto">自动检测</option>
+              <option value="en">英文</option>
+              <option value="ja">日文</option>
+            </select>
+          </div>
+          <label class="opt-row opt-switch-row">
+            <span>
+              <strong>忽略字幕，重新识别语音</strong>
+              <span class="muted small">B 站字幕不准确时开启，改由本机离线识别</span>
+            </span>
+            <input type="checkbox" id="forceWhisper" class="switch">
+          </label>
+          <div class="opt-foot">
+            <button type="button" id="batchLinksBtn" class="link small">+ 批量导入多条链接</button>
+            <button type="button" id="optMoreSettingsBtn" class="link small">热词与模型设置 →</button>
+          </div>
+        </div>
+      </div>
+      <button type="submit" id="extractBtn" class="btn btn-primary composer-submit">
+        <span>提取文稿</span>
+        <svg class="icon icon-submit" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+      </button>
+    </form>
+    <div id="clipboardBanner" class="clipboard-banner" hidden>
+      <span class="clipboard-banner-text">检测到剪贴板里的<span id="clipboardPlatform">视频</span>链接：<strong id="clipboardPreview"></strong></span>
+      <div class="clipboard-banner-actions">
+        <button type="button" id="clipboardUseBtn" class="btn btn-primary btn-small">立即提取</button>
+        <button type="button" id="clipboardDismissBtn" class="btn btn-ghost btn-small btn-icon" aria-label="忽略">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="content">
+  <div class="shell">
+
+    <section id="emptyView" class="empty" aria-label="支持的来源与快捷入口">
+      <div class="source-grid" aria-label="支持的平台与来源">
+        <button type="button" class="source-card" data-source-hint="bilibili">
+          <div class="source-card-top">
+            <span class="source-dot is-bilibili" aria-hidden="true"></span>
+            <span class="source-name">B 站</span>
+            <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </div>
+          <span class="source-desc">字幕优先 · 多 P 选集</span>
+        </button>
+        <button type="button" class="source-card" data-source-hint="douyin">
+          <div class="source-card-top">
+            <span class="source-dot is-douyin" aria-hidden="true"></span>
+            <span class="source-name">抖音</span>
+            <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </div>
+          <span class="source-desc">分享口令 · 短链直提</span>
+        </button>
+        <button type="button" class="source-card" data-source-hint="xiaohongshu">
+          <div class="source-card-top">
+            <span class="source-dot is-xiaohongshu" aria-hidden="true"></span>
+            <span class="source-name">小红书</span>
+            <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </div>
+          <span class="source-desc">视频转写 · 图文笔记</span>
+        </button>
+        <button type="button" id="emptyPickLocalBtn" class="source-card is-local">
+          <div class="source-card-top">
+            <span class="source-dot is-local" aria-hidden="true"></span>
+            <span class="source-name">本地音视频</span>
+            <svg class="icon source-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </div>
+          <span class="source-desc">MP4 / MP3 · 切片抽音</span>
+        </button>
+      </div>
+      <div class="empty-quick-foot">
+        <span class="muted small">支持拖入本地音视频或直接粘贴多条链接</span>
+        <span class="empty-quick-dot" aria-hidden="true">·</span>
+        <button type="button" id="emptyBatchBtn" class="link small">+ 批量导入多条链接</button>
+      </div>
+      <div id="recentSection" class="recent-section" hidden>
+        <div class="recent-head">
+          <span class="muted small">最近整理</span>
+          <button type="button" id="recentAllBtn" class="link small">查看全部</button>
+        </div>
+        <div id="recentGrid" class="recent-grid"></div>
+      </div>
+    </section>
+
+    <section id="statusView" class="status" hidden aria-live="polite">
+      <ol id="steps" class="steps"></ol>
+      <div class="progress-row">
+        <span id="statusMessage" class="status-message"></span>
+        <span id="statusDetail" class="status-detail muted small"></span>
+        <span id="elapsed" class="muted small"></span>
+        <button id="cancelBtn" class="btn btn-small">取消</button>
+      </div>
+      <div class="bar"><div id="barFill" class="bar-fill"></div></div>
+    </section>
+
+    <section id="errorView" class="panel is-error" hidden role="alert" aria-labelledby="errorTitle">
+      <svg class="icon icon-alert" aria-hidden="true"><use href="#i-alert"></use></svg>
+      <div class="panel-text">
+        <strong id="errorTitle">没能完成提取</strong>
+        <p id="errorMessage"></p>
+      </div>
+      <div class="panel-actions">
+        <button id="errorBackBtn" class="btn btn-ghost" hidden>返回文稿</button>
+        <button id="errorActionBtn" class="btn btn-ghost" hidden></button>
+        <button id="retryBtn" class="btn btn-primary">重试</button>
+      </div>
+    </section>
+
+    <section id="pagesView" class="panel panel-pages" hidden>
+      <div class="panel-text">
+        <div class="pages-head">
+          <div>
+            <strong>这个视频有 <span id="pageCount"></span> 个分 P</strong>
+            <p class="muted">单选可直接提取（或双击），多选可一键加入批量队列并合并导出。</p>
+          </div>
+          <div class="pages-tools">
+            <button type="button" id="pagesSelectAllBtn" class="btn btn-ghost btn-small">全选</button>
+            <button type="button" id="pagesInvertBtn" class="btn btn-ghost btn-small">反选</button>
+            <input id="pageSearch" class="page-search" type="search" placeholder="筛选分 P 标题…" hidden aria-label="筛选分 P">
+          </div>
+        </div>
+        <div id="pageList" class="page-list" role="group" aria-label="选择分 P"></div>
+      </div>
+      <div class="panel-actions">
+        <span id="pagesSelectedHint" class="muted small" style="margin-right:auto;align-self:center"></span>
+        <button id="extractPagesBatchBtn" class="btn" hidden>加入批量队列</button>
+        <button id="extractPageBtn" class="btn btn-primary">提取选中的分 P</button>
+      </div>
+    </section>
+
+    <section id="resultView" class="result-view" hidden aria-labelledby="videoTitle">
+      <div class="video">
+        <img id="cover" class="cover" alt="">
+        <div id="localBadgeIcon" class="cover-placeholder" hidden aria-hidden="true">
+          <svg class="icon"><use href="#i-file"></use></svg>
+        </div>
+        <div class="video-text">
+          <div class="video-title-row">
+            <span id="platformBadge" class="platform-badge" hidden></span>
+            <h2 id="videoTitle"></h2>
+          </div>
+          <div class="video-subrow">
+            <p id="videoMeta" class="muted"></p>
+            <select id="pageSwitchSelect" class="inline-select" hidden aria-label="切换分 P" title="快速切换到其他分 P"></select>
+            <select id="subtitleSwitchSelect" class="inline-select" hidden aria-label="切换字幕轨道" title="切换该视频的其他字幕轨道"></select>
+          </div>
+        </div>
+        <button id="openVideoBtn" class="btn btn-ghost btn-small">
+          在浏览器打开<svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+        </button>
+      </div>
+
+      <div id="fallbackNote" class="fallback-note" hidden></div>
+
+      <div class="reader-bar">
+        <div class="tabs" role="tablist" aria-label="文稿视图">
+          <button class="tab" role="tab" data-tab="smooth" aria-selected="true">通顺文稿</button>
+          <button class="tab" role="tab" data-tab="timestamped" aria-selected="false">带时间戳</button>
+        </div>
+        <div class="reader-bar-right">
+          <span id="dirtyTag" class="tag" hidden>已修改</span>
+          <button id="resetTextBtn" class="btn btn-ghost btn-small" hidden title="放弃当前视图的修改，恢复最初提取的原文">
+            <svg class="icon" aria-hidden="true"><use href="#i-undo"></use></svg>恢复原文
+          </button>
+          <button id="aiOpenBtn" class="btn btn-accent-soft btn-small" title="使用 AI 进行纠错润色、摘要大纲或自定义风格整理（⇧⌘A）">
+            <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>AI 整理
+          </button>
+          <button id="findBtn" class="btn btn-ghost btn-small" title="在文稿中查找与替换（⌘F）">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>查找
+          </button>
+          <button id="focusModeBtn" class="btn btn-ghost btn-small btn-icon" title="专注阅读模式：收起顶部输入条（⇧⌘F）" aria-label="专注阅读模式" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-focus"></use></svg>
+          </button>
+          <label class="font-size" title="同时影响阅读显示字号和导出 Word 的字号">字号
+            <select id="fontSize">
+              <option value="12">12</option>
+              <option value="14">14</option>
+              <option value="16">16</option>
+              <option value="18">18</option>
+              <option value="20">20</option>
+              <option value="22">22</option>
+            </select>
+          </label>
+          <button id="copyBtn" class="btn btn-ghost btn-small">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>复制全文
+          </button>
+        </div>
+      </div>
+
+      <div id="tsJumpHint" class="ts-jump-hint muted small" hidden>
+        提示：按住 <strong>⌘</strong> 点击任意 <code>[分:秒]</code> 时间戳，即可直接跳转或回听对应原声。
+      </div>
+
+      <div id="findBar" class="find-bar" hidden>
+        <div class="find-group">
+          <input id="findInput" type="text" placeholder="查找文字…" autocomplete="off" spellcheck="false" aria-label="查找文字">
+          <span id="findCount" class="find-count muted small"></span>
+          <button type="button" id="findPrevBtn" class="btn btn-ghost btn-small btn-icon" title="上一个（⇧Enter）" aria-label="上一个">
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron-up"></use></svg>
+          </button>
+          <button type="button" id="findNextBtn" class="btn btn-ghost btn-small btn-icon" title="下一个（Enter）" aria-label="下一个">
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+          </button>
+        </div>
+        <div class="find-group">
+          <input id="replaceInput" type="text" placeholder="替换为…" autocomplete="off" spellcheck="false" aria-label="替换为">
+          <button type="button" id="replaceBtn" class="btn btn-small">替换</button>
+          <button type="button" id="replaceAllBtn" class="btn btn-small">全部替换</button>
+          <button type="button" id="findCloseBtn" class="btn btn-ghost btn-small btn-icon" title="关闭（Esc）" aria-label="关闭查找栏">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="workspace-split" id="workspaceSplit">
+        <div class="reader-frame">
+          <div id="editor" class="reader" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="文稿内容，可以直接修改"></div>
+        </div>
+
+        <div id="splitResizer" class="split-resizer" hidden role="separator" aria-orientation="vertical" aria-label="拖拽调节左右分栏宽度" title="拖动调节分栏宽度（双击恢复默认）"></div>
+
+        <!-- 并排 AI 整理面板 -->
+        <aside id="aiPanel" class="ai-panel" hidden aria-label="AI 文稿整理">
+          <div class="ai-panel-head">
+            <div class="ai-panel-title">
+              <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+              <strong>AI 智能整理</strong>
+            </div>
+            <div class="ai-panel-head-actions">
+              <button type="button" id="aiSpeedToggleBtn" class="pill-toggle" title="切换极速 / 深度思考模式">极速</button>
+              <button type="button" id="aiViewToggleBtn" class="btn btn-ghost btn-small" hidden title="切换精美排版 / 纯文本编辑">排版</button>
+              <button type="button" id="aiConfigTipBtn" class="btn btn-ghost btn-small">配置</button>
+              <button type="button" id="aiCloseBtn" class="btn btn-ghost btn-small btn-icon" aria-label="关闭 AI 面板">
+                <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+              </button>
+            </div>
+          </div>
+          <div class="ai-panel-controls">
+            <select id="aiTemplateSelect" class="setting-select" aria-label="选择 AI 整理模板"></select>
+            <button type="button" id="aiRunBtn" class="btn btn-primary btn-small">开始整理</button>
+            <button type="button" id="aiStopBtn" class="btn btn-small" hidden>停止</button>
+          </div>
+          <p id="aiTemplateHint" class="ai-hint muted small"></p>
+          <div id="aiProgressTrack" class="ai-progress-track" hidden>
+            <div id="aiProgressFill" class="ai-progress-fill"></div>
+          </div>
+          <div class="ai-telemetry">
+            <span class="ai-status-wrap">
+              <span id="aiStateDot" class="ai-state-dot" aria-hidden="true"></span>
+              <span id="aiStatus" class="ai-status muted small">选择模板后点击「开始整理」</span>
+            </span>
+            <span id="aiMetrics" class="ai-metrics muted small"></span>
+          </div>
+          <div id="aiThinkCard" class="ai-think-card" hidden>
+            <button type="button" id="aiThinkToggleBtn" class="ai-think-toggle" aria-expanded="false">
+              <span id="aiThinkLabel">模型深度思考中…</span>
+              <svg class="icon ai-think-caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+            </button>
+            <div id="aiThinkBody" class="ai-think-body" hidden></div>
+          </div>
+          <div class="ai-output-wrap">
+            <div id="aiOutputRender" class="ai-output ai-output-render" hidden aria-label="AI 整理排版预览"></div>
+            <div id="aiOutput" class="ai-output" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="AI 整理结果"></div>
+            <button type="button" id="aiScrollBottomBtn" class="ai-scroll-bottom" hidden>回到底部 ↓</button>
+          </div>
+          <div class="ai-panel-foot">
+            <button type="button" id="aiApplyBtn" class="btn btn-accent-soft btn-small" disabled>应用到正文</button>
+            <button type="button" id="aiCopyBtn" class="btn btn-small" disabled>复制</button>
+            <button type="button" id="aiExportDocxBtn" class="btn btn-small" disabled>Word</button>
+            <button type="button" id="aiExportMdBtn" class="btn btn-small" disabled>MD</button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 本地音视频迷你对照播放器 -->
+      <div id="playerBar" class="player-bar" hidden>
+        <audio id="localAudio" preload="metadata"></audio>
+        <button type="button" id="playerBackBtn" class="btn btn-ghost btn-small" title="后退 5 秒">-5s</button>
+        <button type="button" id="playerPlayBtn" class="btn btn-small player-play-btn" aria-label="播放或暂停">
+          <svg id="playerPlayIcon" class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+          <span id="playerPlayText">播放</span>
+        </button>
+        <button type="button" id="playerForwardBtn" class="btn btn-ghost btn-small" title="前进 5 秒">+5s</button>
+        <input type="range" id="playerSeek" class="player-seek" min="0" max="1000" value="0" aria-label="播放进度">
+        <span id="playerTime" class="player-time muted small">0:00 / 0:00</span>
+        <select id="playerSpeed" class="inline-select" aria-label="播放倍速">
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2.0x</option>
+        </select>
+      </div>
+
+      <div class="export-bar">
+        <span id="stats" class="export-stats muted small"></span>
+        <div class="export-actions">
+          <span class="muted small">导出为</span>
+          <button class="btn btn-accent-soft" data-format="docx">Word 文档</button>
+          <button class="btn" data-format="md">Markdown</button>
+          <button class="btn" data-format="txt">纯文本</button>
+          <button class="btn" data-format="srt" title="按原始语音时间轴导出标准 SRT 字幕文件">字幕 SRT</button>
+          <span id="audioDownloadSep" class="export-sep" aria-hidden="true"></span>
+          <div id="audioDownloadWrap" class="audio-download-wrap">
+            <button type="button" id="audioDownloadBtn" class="btn audio-download-btn" aria-haspopup="true" aria-expanded="false" aria-controls="audioDownloadPopover" title="将当前视频或本地文件的原声保存为 MP3 / M4A 音频">
+              <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg>
+              <span>下载音频</span>
+              <svg class="icon icon-caret" aria-hidden="true"><use href="#i-chevron-up"></use></svg>
+            </button>
+            <div id="audioProgressPill" class="audio-progress-pill" hidden role="status" aria-live="polite">
+              <span id="audioProgressFill" class="audio-progress-fill" aria-hidden="true"></span>
+              <span class="audio-progress-inner">
+                <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg>
+                <span id="audioProgressText" class="audio-progress-text">准备中…</span>
+                <button type="button" id="cancelAudioDownloadBtn" class="audio-progress-cancel">取消</button>
+              </span>
+            </div>
+            <div id="audioDownloadPopover" class="audio-download-popover" hidden role="region" aria-label="下载原声音频">
+              <div class="audio-pop-head">
+                <strong>下载原声音频</strong>
+                <p id="audioSourceHint" class="muted small">按需拉取原声并保存至本地</p>
+              </div>
+              <div class="audio-pop-section">
+                <span class="audio-pop-label">音频格式</span>
+                <div class="audio-fmt-group" role="radiogroup" aria-label="选择音频格式">
+                  <button type="button" class="audio-fmt-opt is-selected" data-audio-format="mp3" role="radio" aria-checked="true">
+                    <strong>MP3</strong>
+                    <span>通用高音质</span>
+                  </button>
+                  <button type="button" class="audio-fmt-opt" data-audio-format="m4a" role="radio" aria-checked="false">
+                    <strong>M4A</strong>
+                    <span id="audioM4aTag">更小更保真</span>
+                  </button>
+                </div>
+                <p id="audioFormatHint" class="audio-pop-hint muted small">约 192 kbps，兼容微信、手机与所有剪辑软件</p>
+              </div>
+              <div class="audio-pop-section">
+                <span class="audio-pop-label">截取片段 <span class="muted">（可选，留空下载完整音频）</span></span>
+                <div class="audio-slice-row">
+                  <input type="text" id="audioSliceStart" class="audio-slice-input" placeholder="00:00" autocomplete="off" spellcheck="false" aria-label="起始时间">
+                  <span class="muted small">至</span>
+                  <input type="text" id="audioSliceEnd" class="audio-slice-input" placeholder="完整结束" autocomplete="off" spellcheck="false" aria-label="结束时间">
+                </div>
+              </div>
+              <div class="audio-pop-foot">
+                <button type="button" id="audioStartDownloadBtn" class="btn btn-primary audio-start-btn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                  <span id="audioStartDownloadLabel">保存 MP3 音频</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<!-- 历史记录侧滑抽屉 -->
+<div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+<aside id="historyDrawer" class="drawer" hidden aria-label="历史记录">
+  <div class="drawer-head">
+    <h2>历史记录</h2>
+    <div class="drawer-head-actions">
+      <button type="button" id="clearHistoryBtn" class="btn btn-ghost btn-small">清空</button>
+      <button type="button" id="closeHistoryBtn" class="btn btn-ghost btn-small btn-icon" aria-label="关闭">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+  </div>
+  <div class="drawer-search">
+    <input id="historySearch" type="search" placeholder="搜索标题、UP 主…" autocomplete="off" aria-label="搜索历史记录">
+  </div>
+  <div id="historyList" class="history-list"></div>
+</aside>
+
+<!-- 批量任务队列抽屉 -->
+<div id="queueBackdrop" class="drawer-backdrop" hidden></div>
+<aside id="queueDrawer" class="drawer" hidden aria-label="批量任务队列">
+  <div class="drawer-head">
+    <h2>批量任务队列</h2>
+    <div class="drawer-head-actions">
+      <button type="button" id="queueCancelAllBtn" class="btn btn-ghost btn-small">全取消</button>
+      <button type="button" id="queueClearBtn" class="btn btn-ghost btn-small">清已完成</button>
+      <button type="button" id="queueCloseBtn" class="btn btn-ghost btn-small btn-icon" aria-label="关闭">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+  </div>
+  <div class="drawer-subhead">
+    <span id="queueSummary" class="muted small">队列为空</span>
+    <div class="drawer-subhead-actions">
+      <button type="button" id="queueAddLinksBtn" class="btn btn-small">+ 链接</button>
+      <button type="button" id="queueAddFilesBtn" class="btn btn-small">+ 文件</button>
+    </div>
+  </div>
+  <div id="queueList" class="history-list"></div>
+  <div class="drawer-foot">
+    <div class="drawer-foot-row">
+      <button type="button" id="queueMergeDocxBtn" class="btn btn-accent-soft btn-small" disabled>合并导出 Word</button>
+      <button type="button" id="queueMergeMdBtn" class="btn btn-small" disabled>合并 MD</button>
+    </div>
+    <div class="drawer-foot-row">
+      <select id="queueBatchFormat" class="setting-select" aria-label="批量分文件导出格式">
+        <option value="docx">Word (.docx)</option>
+        <option value="md">Markdown (.md)</option>
+        <option value="txt">纯文本 (.txt)</option>
+        <option value="srt">字幕 (.srt)</option>
+      </select>
+      <button type="button" id="queueBatchFolderBtn" class="btn btn-small" disabled>分文件导出到文件夹</button>
+    </div>
+  </div>
+</aside>
+
+<!-- 拖入本地音视频遮罩 -->
+<div id="dropOverlay" class="drop-overlay" hidden>
+  <div class="drop-card">
+    <svg class="drop-icon" aria-hidden="true"><use href="#i-file"></use></svg>
+    <strong>松开即可导入本地音视频</strong>
+    <p class="muted">支持单个文件切片转写 / 提取纯音频，或一次拖入多个 MP4 / MP3 自动批量排队</p>
+  </div>
+</div>
+
+<!-- 本地音视频导入/切片/抽音频弹窗 -->
+<dialog id="localMediaDialog" class="dialog">
+  <form method="dialog" class="dialog-body">
+    <h2>本地音视频处理</h2>
+    <p id="localFileTitle" class="muted"></p>
+    <p id="localFileDuration" class="muted small" style="margin-top:4px"></p>
+
+    <div class="setting">
+      <div class="setting-row">
+        <div>
+          <strong>时间范围（可选）</strong><br>
+          <span class="muted small">留空处理全片；例如 <code>02:30</code> 到 <code>10:00</code></span>
+        </div>
+      </div>
+      <div class="range-row">
+        <input id="sliceStartInput" type="text" placeholder="开始，如 00:00" autocomplete="off">
+        <span class="muted">—</span>
+        <input id="sliceEndInput" type="text" placeholder="结束，如 10:00" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="setting">
+      <div class="setting-row">
+        <div>
+          <strong>仅提取纯音频</strong><br>
+          <span class="muted small">从 MP4 / MOV 视频快速无损感抽出独立音频文件</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button type="button" id="localExtractMp3Btn" class="btn btn-small">导出 MP3</button>
+          <button type="button" id="localExtractM4aBtn" class="btn btn-small">导出 M4A</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button value="close" class="btn btn-ghost">取消</button>
+      <button type="button" id="localAddQueueBtn" class="btn">加入批量队列</button>
+      <button type="button" id="localStartTranscribeBtn" class="btn btn-primary">开始转为文稿</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 批量粘贴链接弹窗 -->
+<dialog id="batchLinksDialog" class="dialog dialog-wide">
+  <form method="dialog" class="dialog-body">
+    <h2>批量导入链接</h2>
+    <p class="muted">每行粘贴一条 B 站、抖音或小红书视频链接（或 App 分享口令），自动按顺序排队处理。</p>
+    <textarea id="batchLinksInput" class="batch-textarea" rows="7" placeholder="https://www.bilibili.com/video/BV...&#10;https://v.douyin.com/...&#10;http://xhslink.com/..."></textarea>
+    <div class="dialog-actions">
+      <button value="close" class="btn btn-ghost">取消</button>
+      <button type="button" id="batchLinksSubmitBtn" class="btn btn-primary">加入批量队列</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- B 站扫码登录弹窗 -->
+<dialog id="loginDialog" class="dialog">
+  <form method="dialog" class="dialog-body">
+    <h2>扫码登录 B 站</h2>
+    <p class="muted">用手机 B 站 App 扫一扫。登录信息只保存在这台电脑上，只用于向 B 站表明身份。</p>
+    <div class="qr-box">
+      <img id="qrImage" alt="登录二维码">
+      <div id="qrMask" class="qr-mask" hidden>二维码已过期</div>
+    </div>
+    <p id="loginStatus" class="login-status" role="status" aria-live="polite">正在生成二维码…</p>
+    <p id="loginCountdown" class="muted small"></p>
+    <div class="dialog-actions">
+      <button type="button" id="refreshQrBtn" class="btn">
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>刷新二维码
+      </button>
+      <button value="close" class="btn btn-primary">关闭</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 设置弹窗（3 分栏：语音与导出 / 平台账号 / AI 智能整理） -->
+<dialog id="settingsDialog" class="dialog dialog-wide">
+  <form method="dialog" class="dialog-body">
+    <div class="dialog-head">
+      <h2>设置</h2>
+      <span id="appVersion" class="muted small"></span>
+    </div>
+
+    <div class="settings-tabs" role="tablist" aria-label="设置分组">
+      <button type="button" class="stab" data-stab="general" aria-selected="true">语音与导出</button>
+      <button type="button" class="stab" data-stab="accounts" aria-selected="false">平台账号</button>
+      <button type="button" class="stab" data-stab="ai" aria-selected="false">AI 智能整理</button>
+    </div>
+
+    <div class="settings-scroll">
+      <!-- Tab 1: 语音与导出 -->
+      <div class="settings-pane" data-spane="general">
+        <div class="setting">
+          <div class="setting-row">
+            <div>
+              <strong>界面主题</strong><br>
+              <span class="muted small">浅色暖纸或深色暗墨，也可自动跟随系统。</span>
+            </div>
+            <select id="themeSelect" class="setting-select" aria-label="界面主题">
+              <option value="system">跟随系统</option>
+              <option value="light">浅色暖纸</option>
+              <option value="dark">深色暗墨</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting">
+          <label class="switch-row">
+            <span>
+              <strong>没有字幕时，自动识别语音</strong><br>
+              <span class="muted small">识别在本机离线完成，不上传音频。</span>
+            </span>
+            <input type="checkbox" id="whisperToggle" class="switch">
+          </label>
+        </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <div>
+              <strong>默认识别语种</strong><br>
+              <span class="muted small">英文/日文视频可切换对应语种或自动检测。</span>
+            </div>
+            <select id="languageSelect" class="setting-select" aria-label="默认识别语种">
+              <option value="zh">中文（普通话）</option>
+              <option value="auto">自动检测</option>
+              <option value="en">英文</option>
+              <option value="ja">日文</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div>
+            <strong>自定义专业热词（可选）</strong><br>
+            <span class="muted small">填入常出现的人名、品牌或术语（逗号分隔），显著减少专有名词错字。</span>
+          </div>
+          <input id="hotwordsInput" class="setting-text-input" type="text" placeholder="例如：DeepSeek, 字节跳动, 纳斯达克, 巴菲特">
+        </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <div>
+              <strong>模型下载源</strong><br>
+              <span class="muted small">国内网络建议优先使用镜像源，支持断点续传。</span>
+            </div>
+            <select id="mirrorSelect" class="setting-select" aria-label="模型下载源">
+              <option value="mirror">国内镜像优先</option>
+              <option value="official">官方源优先</option>
+            </select>
+          </div>
+        </div>
+
+        <fieldset class="setting">
+          <legend><strong>识别模型</strong></legend>
+          <div id="modelList" class="model-list"></div>
+          <p id="speechUnavailable" class="muted small" hidden></p>
+        </fieldset>
+
+        <div class="setting setting-divider">
+          <label class="switch-row">
+            <span>
+              <strong>导出时附带视频信息头部</strong><br>
+              <span class="muted small">在 Word / Markdown / 纯文本顶部显示作者、时长、链接与来源。</span>
+            </span>
+            <input type="checkbox" id="includeMetaToggle" class="switch">
+          </label>
+        </div>
+
+        <div class="setting">
+          <label class="switch-row">
+            <span>
+              <strong>一键快速保存（跳过保存弹窗）</strong><br>
+              <span class="muted small">开启后点击导出按钮将直接保存到默认文件夹并自动防重名。</span>
+            </span>
+            <input type="checkbox" id="quickSaveToggle" class="switch">
+          </label>
+        </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <div class="setting-path">
+              <strong>默认导出文件夹</strong><br>
+              <span id="exportDirText" class="muted small">系统「下载」文件夹</span>
+            </div>
+            <button type="button" id="pickExportDirBtn" class="btn btn-small">更改</button>
+          </div>
+        </div>
+
+        <div class="setting setting-divider">
+          <div class="setting-row">
+            <div>
+              <strong>本地存储空间</strong><br>
+              <span id="storageStatsText" class="muted small">计算中…</span>
+            </div>
+            <button type="button" id="openDataDirBtn" class="btn btn-small">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>打开目录
+            </button>
+          </div>
+        </div>
+
+        <details class="shortcuts-card">
+          <summary>键盘快捷键速查</summary>
+          <div class="shortcuts-grid">
+            <span><kbd>⌘ L</kbd> 聚焦链接框</span>
+            <span><kbd>⌘ O</kbd> 导入本地文件</span>
+            <span><kbd>⇧⌘ A</kbd> 打开 AI 整理</span>
+            <span><kbd>⇧⌘ F</kbd> 专注阅读模式</span>
+            <span><kbd>⇧⌘ Q</kbd> 批量任务队列</span>
+            <span><kbd>⇧⌘ H</kbd> 历史记录抽屉</span>
+            <span><kbd>⌘ F</kbd> 查找与替换</span>
+            <span><kbd>⇧⌘ D</kbd> 切换深浅主题</span>
+          </div>
+        </details>
+      </div>
+
+      <!-- Tab 2: 平台账号 -->
+      <div class="settings-pane" data-spane="accounts" hidden>
+        <p class="muted small" style="margin-top:12px">各平台登录会话严格隔离保存于本机。平时可免登录使用，仅在平台要求登录态或风控拦截时再登录。</p>
+
+        <div class="account-card">
+          <div>
+            <strong>哔哩哔哩（B 站）</strong>
+            <div id="accBiliStatus" class="muted small">未登录</div>
+          </div>
+          <div class="account-actions">
+            <button type="button" id="accBiliLoginBtn" class="btn btn-small">扫码登录</button>
+            <button type="button" id="accBiliLogoutBtn" class="btn btn-danger-ghost btn-small" hidden>退出</button>
+          </div>
+        </div>
+
+        <div class="account-card">
+          <div>
+            <strong>抖音（Douyin）</strong>
+            <div id="accDouyinStatus" class="muted small">未登录（默认尝试免登录分享页解析）</div>
+          </div>
+          <div class="account-actions">
+            <button type="button" id="accDouyinLoginBtn" class="btn btn-small">网页登录</button>
+            <button type="button" id="accDouyinLogoutBtn" class="btn btn-danger-ghost btn-small" hidden>退出</button>
+          </div>
+        </div>
+
+        <div class="account-card">
+          <div>
+            <strong>小红书（Xiaohongshu）</strong>
+            <div id="accXhsStatus" class="muted small">未登录（部分视频笔记需登录后提取）</div>
+          </div>
+          <div class="account-actions">
+            <button type="button" id="accXhsLoginBtn" class="btn btn-small">网页登录</button>
+            <button type="button" id="accXhsLogoutBtn" class="btn btn-danger-ghost btn-small" hidden>退出</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: AI 智能整理 -->
+      <div class="settings-pane" data-spane="ai" hidden>
+        <p class="muted small" style="margin-top:12px">完全可选：自动兼容 OpenAI 与 Anthropic 接口（如 DeepSeek / 智谱 GLM / 通义千问 / Claude / 本机 Ollama）。API Key 使用系统钥匙串加密保存。</p>
+
+        <div class="setting">
+          <label class="field-label" for="aiPresetSelect">服务商预设</label>
+          <select id="aiPresetSelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="AI 服务商预设">
+            <option value="deepseek">DeepSeek</option>
+            <option value="zhipu">智谱清言 (GLM 通用)</option>
+            <option value="zhipu_coding">智谱 GLM (Coding Plan)</option>
+            <option value="qwen">通义千问 (DashScope)</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Claude / Anthropic 兼容</option>
+            <option value="ollama">本机 Ollama（免费离线）</option>
+            <option value="custom">自定义接口（自动兼容 OpenAI / Anthropic）</option>
+          </select>
+        </div>
+
+        <div class="setting">
+          <label class="field-label" for="aiBaseUrlInput">接口地址（Base URL）</label>
+          <input id="aiBaseUrlInput" class="setting-text-input" type="url" placeholder="https://api.deepseek.com/v1">
+          <span id="aiProtocolHint" class="ai-proto-hint muted small"></span>
+        </div>
+
+        <div class="setting" id="aiKeyGroup">
+          <div class="setting-row">
+            <label class="field-label" for="aiApiKeyInput">API Key <span id="aiKeyMaskedTag" class="muted"></span></label>
+            <button type="button" id="aiClearKeyBtn" class="link small" hidden>清除已存 Key</button>
+          </div>
+          <input id="aiApiKeyInput" class="setting-text-input" type="password" placeholder="输入新的 API Key（留空保持已存不变）" autocomplete="off">
+        </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <label class="field-label" for="aiModelInput">模型名称</label>
+            <button type="button" id="aiDetectOllamaBtn" class="link small" hidden>检测本机 Ollama 模型</button>
+          </div>
+          <input id="aiModelInput" class="setting-text-input" type="text" placeholder="如 deepseek-chat / qwen-plus / GLM-5.3-Flash">
+          <select id="aiOllamaModelsSelect" class="setting-select" style="width:100%;margin-top:6px" hidden aria-label="选择本机 Ollama 模型"></select>
+        </div>
+
+        <div class="setting setting-grid-2">
+          <div>
+            <label class="field-label" for="aiSpeedModeSelect">响应速度与思考策略</label>
+            <select id="aiSpeedModeSelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="响应速度与思考策略">
+              <option value="fast">极速模式（推荐 · 降低思考延迟）</option>
+              <option value="balanced">均衡模式（适度推理）</option>
+              <option value="deep">深度思考（更细致但耗时较长）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="aiConcurrencySelect">长文稿并发加速</label>
+            <select id="aiConcurrencySelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="长文稿并发加速">
+              <option value="3">3 路并行（云端最快，推荐）</option>
+              <option value="2">2 路并行（稳健限流）</option>
+              <option value="1">串行 1 路（逐段执行）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting ai-config-actions">
+          <button type="button" id="aiSaveAndTestBtn" class="btn btn-primary btn-small">保存并测试</button>
+          <button type="button" id="aiSaveBtn" class="btn btn-small">仅保存</button>
+          <button type="button" id="aiTestBtn" class="btn btn-small">仅测试</button>
+          <span id="aiTestStatus" class="muted small"></span>
+        </div>
+
+        <div class="setting setting-divider">
+          <div class="setting-row" style="margin-bottom:8px">
+            <strong>自定义整理模板</strong>
+          </div>
+          <div id="aiCustomTemplateList" class="custom-tpl-list"></div>
+          <div class="custom-tpl-form">
+            <input id="newTplName" class="setting-text-input" type="text" placeholder="模板名称，例如：小红书爆款笔记">
+            <textarea id="newTplPrompt" class="batch-textarea" rows="3" placeholder="输入给 AI 的提示词要求…"></textarea>
+            <button type="button" id="addCustomTplBtn" class="btn btn-small">添加自定义模板</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button value="close" class="btn">完成</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" popover="manual" role="status" aria-live="polite" hidden></div>
+
+<script src="search.js"></script>
+<script src="player.js"></script>
+<script src="queue.js"></script>
+<script src="aiPanel.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

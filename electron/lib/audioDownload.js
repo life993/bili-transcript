@@ -1,0 +1,261 @@
+'use strict';
+
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+
+const video = require('./video');
+const providers = require('./providers');
+const mediaTools = require('./mediaTools');
+const { ExtractError } = require('./extract');
+const { sanitizeFilename, throwIfAborted } = require('./util');
+
+/**
+ * 判断结果页当前条目是否支持下载原声音频，并返回来源展示文案与封装能力。
+ */
+function getAudioDownloadCapability(result) {
+  if (!result || typeof result !== 'object') {
+    return { supported: false, sourceType: 'none', label: '', hint: '', canCopyM4a: false };
+  }
+  if (result.source === 'xhs-note') {
+    return { supported: false, sourceType: 'xhs-note', label: '小红书图文笔记', hint: '纯图文笔记不包含音频轨', canCopyM4a: false };
+  }
+  if (result.source === 'local') {
+    const hasPath = typeof result.localPath === 'string' && result.localPath.trim().length > 0;
+    return {
+      supported: hasPath,
+      sourceType: 'local',
+      label: '本地源音视频',
+      hint: '直接从本地音视频文件提取纯净音频轨',
+      canCopyM4a: false,
+    };
+  }
+  const platform = result.platform || (result.source === 'douyin' || result.source === 'xiaohongshu' ? result.source : 'bilibili');
+  if (platform === 'bilibili') {
+    const v = result.video || {};
+    const cid = Number((result.page && result.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
+    const hasId = Boolean((v.bvid && String(v.bvid).trim()) || Number(v.aid) > 0);
+    return {
+      supported: hasId && cid > 0,
+      sourceType: 'bilibili',
+      label: 'B 站高音质音轨',
+      hint: '优先拉取高码率原声轨（192K / 132K），M4A 优先无损直出',
+      canCopyM4a: true,
+    };
+  }
+  if (platform === 'douyin') {
+    const url = result.pageUrl || (result.video && result.video.url) || '';
+    return {
+      supported: Boolean(url),
+      sourceType: 'douyin',
+      label: '抖音原视频音轨',
+      hint: '按需拉取原视频流并提取纯净音频',
+      canCopyM4a: false,
+    };
+  }
+  if (platform === 'xiaohongshu') {
+    const url = result.pageUrl || (result.video && result.video.url) || '';
+    return {
+      supported: Boolean(url),
+      sourceType: 'xiaohongshu',
+      label: '小红书视频音轨',
+      hint: '按需拉取原视频流并提取纯净音频',
+      canCopyM4a: false,
+    };
+  }
+  return { supported: false, sourceType: 'unknown', label: '', hint: '', canCopyM4a: false };
+}
+
+/**
+ * 为下载音频场景重排 B 站音轨列表：
+ * 优先高码率常规高兼容 DASH 音轨（如 192K / 132K / 64K 降序），
+ * 其次尝试 Hi-Res / 杜比等特殊编码，最后以单流媒体兜底。
+ */
+function pickDownloadStreams(streams) {
+  if (!Array.isArray(streams) || !streams.length) return [];
+  const standard = [];
+  const special = [];
+  const fallback = [];
+  for (const s of streams) {
+    if (!s || !Array.isArray(s.urls) || !s.urls.length) continue;
+    const q = String(s.quality || '');
+    if (q === '单流媒体') fallback.push(s);
+    else if (/杜比|Hi-Res|无损/i.test(q)) special.push(s);
+    else standard.push(s);
+  }
+  const byBandwidthDesc = (a, b) => (Number(b.bandwidth) || 0) - (Number(a.bandwidth) || 0);
+  return [...standard.sort(byBandwidthDesc), ...special.sort(byBandwidthDesc), ...fallback.sort(byBandwidthDesc)];
+}
+
+function formatSliceTagSec(sec) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}h${String(m).padStart(2, '0')}m${String(s).padStart(2, '0')}s`;
+  return `${String(m).padStart(2, '0')}m${String(s).padStart(2, '0')}s`;
+}
+
+/** 生成跨平台安全音频建议文件名（不含扩展名）。 */
+function buildAudioFilename(result, { startSec = 0, endSec = 0 } = {}) {
+  const v = (result && result.video) || {};
+  const page = (result && result.page) || {};
+  const pageSuffix =
+    Array.isArray(v.pages) && v.pages.length > 1 && page.page
+      ? `（${page.part || `P${page.page}`}）`
+      : '';
+  let baseTitle = (v.title && String(v.title).trim()) || '';
+  if (!baseTitle && result && result.localPath) {
+    baseTitle = path.basename(result.localPath, path.extname(result.localPath));
+  }
+  const safeStart = Number.isFinite(Number(startSec)) && Number(startSec) > 0 ? Number(startSec) : 0;
+  const safeEnd = Number.isFinite(Number(endSec)) && Number(endSec) > safeStart ? Number(endSec) : 0;
+  let sliceSuffix = '';
+  if (safeStart > 0 && safeEnd > 0) sliceSuffix = ` (${formatSliceTagSec(safeStart)}-${formatSliceTagSec(safeEnd)})`;
+  else if (safeStart > 0) sliceSuffix = ` (${formatSliceTagSec(safeStart)}起)`;
+  else if (safeEnd > 0) sliceSuffix = ` (至${formatSliceTagSec(safeEnd)})`;
+  return sanitizeFilename(`${baseTitle || '提取音频'}${pageSuffix}${sliceSuffix}`, '提取音频');
+}
+
+/**
+ * 全平台结果页音频下载统一执行器：
+ * - 本地文件：直接 ffmpeg 转码 / 切片；
+ * - B 站：高音质优先拉取音轨 → M4A 无损直出或 MP3 转码；
+ * - 抖音 / 小红书视频：按需拉取最新视频流 → ffmpeg 抽取纯净音轨；
+ * 无论成功、失败还是取消，均在 finally 清理临时媒体文件。
+ */
+async function downloadResultAudio({
+  result,
+  format = 'mp3',
+  startSec = 0,
+  endSec = 0,
+  outputPath,
+  client,
+  paths,
+  ffmpegPath,
+  getPlatformCookieJar = null,
+  getPlatformCookie = null,
+  fallbackSniff = null,
+  signal,
+  onProgress = () => {},
+  deps = {},
+}) {
+  const cap = getAudioDownloadCapability(result);
+  if (!cap.supported) {
+    throw new ExtractError('NO_AUDIO', cap.hint || '当前文稿来源不支持下载音频。');
+  }
+  const ext = format === 'm4a' ? 'm4a' : 'mp3';
+  const safeStart = Number.isFinite(Number(startSec)) && Number(startSec) > 0 ? Number(startSec) : 0;
+  const safeEnd = Number.isFinite(Number(endSec)) && Number(endSec) > safeStart ? Number(endSec) : 0;
+
+  const videoImpl = { ...video, ...(deps.video || {}) };
+  const douyinImpl = { ...providers.douyin, ...(deps.douyin || {}) };
+  const xhsImpl = { ...providers.xiaohongshu, ...(deps.xiaohongshu || {}) };
+  const mediaToolsImpl = { ...mediaTools, ...(deps.mediaTools || {}) };
+
+  throwIfAborted(signal);
+
+  if (cap.sourceType === 'local') {
+    const localPath = String(result.localPath || '').trim();
+    if (!localPath || !path.isAbsolute(localPath) || !fs.existsSync(localPath)) {
+      throw new ExtractError('FILE_NOT_FOUND', '原本地音视频文件已被移动或删除，无法提取音频。');
+    }
+    onProgress({ phase: 'convert', percent: 0, format: ext });
+    const out = await mediaToolsImpl.extractAudioFile({
+      ffmpegPath,
+      inputPath: localPath,
+      outputPath,
+      format: ext,
+      startSec: safeStart,
+      endSec: safeEnd,
+      preferCopy: false,
+      signal,
+      onProgress: (p) => onProgress({ phase: 'convert', percent: Math.max(0, Math.min(99, Math.round(p.percent || 0))), format: ext }),
+    });
+    onProgress({ phase: 'done', percent: 100, format: ext });
+    return { outputPath: out.outputPath, durationSec: out.durationSec, format: ext };
+  }
+
+  fs.mkdirSync(paths.tmpDir, { recursive: true });
+  const tmpExt = cap.sourceType === 'bilibili' ? 'm4s' : 'mp4';
+  const tmpMediaPath = path.join(paths.tmpDir, `audio-dl-${cap.sourceType}-${process.pid}-${Date.now()}.${tmpExt}`);
+
+  const reportDownload = ({ received = 0, total = 0, bytesPerSec = 0 } = {}) => {
+    const ratio = total > 0 ? Math.max(0, Math.min(1, received / total)) : 0;
+    onProgress({
+      phase: 'download',
+      percent: Math.round(5 + ratio * 65),
+      received,
+      total,
+      bytesPerSec,
+      format: ext,
+    });
+  };
+
+  try {
+    onProgress({ phase: 'resolve', percent: 5, format: ext });
+    if (cap.sourceType === 'bilibili') {
+      const v = result.video || {};
+      const cid = Number((result.page && result.page.cid) || (Array.isArray(v.pages) && v.pages[0] && v.pages[0].cid) || 0);
+      const rawStreams = await videoImpl.listAudioStreams(client, v, cid, { signal });
+      const streams = pickDownloadStreams(rawStreams);
+      if (!streams.length) {
+        throw new ExtractError('NO_AUDIO', '没有获取到该视频的音频流，可能需要登录 B 站后再试。');
+      }
+      await videoImpl.downloadAudio(client, streams, tmpMediaPath, { signal, onProgress: reportDownload });
+    } else if (cap.sourceType === 'douyin') {
+      const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
+      const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('douyin') : null;
+      const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('douyin') : '';
+      const meta = await douyinImpl.fetchDouyinVideo(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
+      await douyinImpl.downloadDouyinMedia(meta.videoUrls, tmpMediaPath, {
+        cookieJar,
+        cookieHeader,
+        signal,
+        onProgress: reportDownload,
+      });
+    } else if (cap.sourceType === 'xiaohongshu') {
+      const sourceUrl = result.pageUrl || (result.video && result.video.url) || '';
+      const cookieJar = typeof getPlatformCookieJar === 'function' ? await getPlatformCookieJar('xiaohongshu') : null;
+      const cookieHeader = !cookieJar && typeof getPlatformCookie === 'function' ? await getPlatformCookie('xiaohongshu') : '';
+      const meta = await xhsImpl.fetchXhsNote(sourceUrl, { cookieJar, cookieHeader, fallbackSniff, signal });
+      if (!meta.isVideo || !Array.isArray(meta.videoUrls) || !meta.videoUrls.length) {
+        throw new ExtractError('NO_AUDIO', '这条小红书内容不包含可下载的视频音频轨。');
+      }
+      await xhsImpl.downloadXhsMedia(meta.videoUrls, tmpMediaPath, {
+        cookieJar,
+        cookieHeader,
+        signal,
+        onProgress: reportDownload,
+      });
+    }
+
+    throwIfAborted(signal);
+    onProgress({ phase: 'convert', percent: 72, format: ext });
+    const out = await mediaToolsImpl.extractAudioFile({
+      ffmpegPath,
+      inputPath: tmpMediaPath,
+      outputPath,
+      format: ext,
+      startSec: safeStart,
+      endSec: safeEnd,
+      preferCopy: cap.canCopyM4a && ext === 'm4a',
+      signal,
+      onProgress: (p) => {
+        const mapped = 72 + Math.round((Math.max(0, Math.min(100, p.percent || 0)) / 100) * 27);
+        onProgress({ phase: 'convert', percent: Math.min(99, mapped), format: ext });
+      },
+    });
+    onProgress({ phase: 'done', percent: 100, format: ext });
+    return { outputPath: out.outputPath, durationSec: out.durationSec, format: ext };
+  } finally {
+    await fsp.rm(tmpMediaPath, { force: true }).catch(() => {});
+  }
+}
+
+module.exports = {
+  getAudioDownloadCapability,
+  pickDownloadStreams,
+  buildAudioFilename,
+  downloadResultAudio,
+};

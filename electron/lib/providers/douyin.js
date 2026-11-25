@@ -1,0 +1,270 @@
+'use strict';
+
+const { safeFetch, safeDownload, isAbortError } = require('../safeFetch');
+const { MOBILE_USER_AGENT } = require('../config');
+const { formatDuration } = require('../video');
+
+const DOUYIN_SHORT_RE = /https?:\/\/v\.douyin\.com\/[A-Za-z0-9_-]+\/?/i;
+const DOUYIN_URL_RE = /https?:\/\/(?:www\.|m\.)?(?:douyin|iesdouyin)\.com\/[^\s"'<>]+/i;
+const AWEME_ID_RE = /(?:\/video\/|\/note\/|\/share\/video\/|[?&]modal_id=)(\d{15,22})/;
+
+function isDouyinInput(text) {
+  const raw = String(text || '');
+  return DOUYIN_SHORT_RE.test(raw) || DOUYIN_URL_RE.test(raw);
+}
+
+/**
+ * 解析抖音链接或 App 分享文本。
+ * @returns {{ kind: 'short', shortUrl: string } | { kind: 'id', awemeId: string, originalUrl: string }}
+ */
+function parseDouyinInput(text) {
+  const raw = String(text || '').trim();
+  const short = raw.match(DOUYIN_SHORT_RE);
+  if (short) return { kind: 'short', shortUrl: short[0] };
+
+  const full = raw.match(DOUYIN_URL_RE);
+  if (full) {
+    const idMatch = full[0].match(AWEME_ID_RE);
+    if (idMatch) {
+      return { kind: 'id', awemeId: idMatch[1], originalUrl: `https://www.douyin.com/video/${idMatch[1]}` };
+    }
+  }
+  return null;
+}
+
+/** 从 script 文本里按括号平衡截取赋值的 JSON 对象。 */
+function extractJsonAfterMarker(html, marker) {
+  const idx = html.indexOf(marker);
+  if (idx < 0) return null;
+  const start = html.indexOf('{', idx + marker.length);
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let quote = '';
+  let escaped = false;
+  for (let i = start; i < html.length; i += 1) {
+    const ch = html[i];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) inStr = false;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inStr = true;
+      quote = ch;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          return JSON.parse(html.slice(start, i + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** 把抖音带水印地址 playwm 转为无水印 play，并升级 http -> https。 */
+function normalizePlayUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
+  let url = rawUrl.trim();
+  if (url.startsWith('//')) url = `https:${url}`;
+  else if (url.startsWith('http://')) url = `https://${url.slice(7)}`;
+  return url.replace('/playwm/', '/play/');
+}
+
+/** 从抖音分享页 HTML 的 _ROUTER_DATA 中提取视频元信息与无水印播放地址。 */
+function parseRouterDataFromHtml(html, fallbackId = '') {
+  const data = extractJsonAfterMarker(String(html || ''), 'window._ROUTER_DATA');
+  if (!data || !data.loaderData || typeof data.loaderData !== 'object') return null;
+
+  let item = null;
+  for (const val of Object.values(data.loaderData)) {
+    const list = val && val.videoInfoRes && Array.isArray(val.videoInfoRes.item_list) ? val.videoInfoRes.item_list : null;
+    if (list && list[0]) {
+      item = list[0];
+      break;
+    }
+  }
+  if (!item) return null;
+
+  const awemeId = String(item.aweme_id || fallbackId || '');
+  const title = String(item.desc || '抖音视频').replace(/\s+/g, ' ').trim() || '抖音视频';
+  const author = String((item.author && item.author.nickname) || '抖音作者').trim();
+  const coverList = (item.video && item.video.cover && item.video.cover.url_list) || [];
+  const pic = coverList[0] ? normalizePlayUrl(coverList[0]) : '';
+  const rawDuration = Number(item.duration || (item.video && item.video.duration) || 0);
+  const duration = rawDuration > 1000 ? Math.round(rawDuration / 1000) : Math.round(rawDuration);
+
+  const rawUrls = [];
+  const playAddr = item.video && item.video.play_addr;
+  if (playAddr && Array.isArray(playAddr.url_list)) rawUrls.push(...playAddr.url_list);
+  const bitRates = item.video && Array.isArray(item.video.bit_rate) ? item.video.bit_rate : [];
+  for (const br of bitRates) {
+    if (br && br.play_addr && Array.isArray(br.play_addr.url_list)) rawUrls.push(...br.play_addr.url_list);
+  }
+  const seen = new Set();
+  const videoUrls = [];
+  for (const candidate of rawUrls) {
+    const cleaned = normalizePlayUrl(candidate);
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      videoUrls.push(cleaned);
+    }
+  }
+
+  const isImageNote = Array.isArray(item.images) && item.images.length > 0 && videoUrls.length === 0;
+  return {
+    awemeId,
+    title,
+    author,
+    pic,
+    duration,
+    durationText: formatDuration(duration),
+    pageUrl: awemeId ? `https://www.douyin.com/video/${awemeId}` : '',
+    videoUrls,
+    isImageNote,
+  };
+}
+
+/** 展开抖音短链得到 awemeId（最多 3 跳）。 */
+async function resolveDouyinShortUrl(shortUrl, { fetchImpl = safeFetch, signal, maxHops = 3 } = {}) {
+  let current = shortUrl;
+  for (let hop = 0; hop < maxHops; hop += 1) {
+    const res = await fetchImpl(current, {
+      redirect: 'manual',
+      headers: { 'User-Agent': MOBILE_USER_AGENT },
+      signal,
+      timeoutMs: 15000,
+    });
+    const loc = res.location;
+    if (!loc) break;
+    const match = loc.match(AWEME_ID_RE);
+    if (match) return match[1];
+    if (!DOUYIN_SHORT_RE.test(loc) && !DOUYIN_URL_RE.test(loc)) break;
+    current = loc;
+  }
+  return null;
+}
+
+/** 请求抖音分享页并解析视频信息与播放流；支持外部注入平台 CookieJar 或浏览器兜底。 */
+async function fetchDouyinVideo(
+  input,
+  { fetchImpl = safeFetch, cookieJar = null, cookieHeader = '', fallbackSniff = null, signal, onEvent = () => {} } = {},
+) {
+  const parsed = parseDouyinInput(input);
+  if (!parsed) throw new Error('未能识别这条抖音链接，请粘贴抖音分享口令或完整视频链接。');
+
+  let awemeId = parsed.kind === 'id' ? parsed.awemeId : null;
+  if (parsed.kind === 'short') {
+    onEvent('parse', 'progress', '展开抖音短链接');
+    awemeId = await resolveDouyinShortUrl(parsed.shortUrl, { fetchImpl, signal });
+  }
+  if (!awemeId) {
+    const err = new Error('无法从这条抖音短链解析出视频 ID，请检查链接是否有效或已失效。');
+    err.code = 'DOUYIN_PARSE_FAILED';
+    throw err;
+  }
+  onEvent('parse', 'done', `抖音 ${awemeId.slice(-6)}`);
+
+  onEvent('video', 'start', '获取抖音视频信息');
+  const shareUrl = `https://www.iesdouyin.com/share/video/${awemeId}/`;
+  const headers = {
+    'User-Agent': MOBILE_USER_AGENT,
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+  };
+  if (cookieHeader && !cookieJar) headers.Cookie = cookieHeader;
+
+  let meta = null;
+  try {
+    const res = await fetchImpl(shareUrl, { headers, cookieJar: cookieJar || undefined, signal, timeoutMs: 20000 });
+    if (res.ok) meta = parseRouterDataFromHtml(res.text(), awemeId);
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+  }
+
+  // 直连未拿到视频流时，尝试受控的隔离分区浏览器辅助嗅探（仅使用用户已登录的合法会话）
+  if ((!meta || (!meta.isImageNote && !meta.videoUrls.length)) && typeof fallbackSniff === 'function') {
+    const sniffed = await fallbackSniff('douyin', `https://www.douyin.com/video/${awemeId}`, { signal });
+    if (sniffed && sniffed.mediaUrls && sniffed.mediaUrls.length) {
+      meta = {
+        awemeId,
+        title: (meta && meta.title) || sniffed.title || '抖音视频',
+        author: (meta && meta.author) || sniffed.author || '抖音作者',
+        pic: (meta && meta.pic) || sniffed.pic || '',
+        duration: (meta && meta.duration) || sniffed.duration || 0,
+        durationText: formatDuration((meta && meta.duration) || sniffed.duration || 0),
+        pageUrl: `https://www.douyin.com/video/${awemeId}`,
+        videoUrls: sniffed.mediaUrls,
+        isImageNote: false,
+      };
+    }
+  }
+
+  if (!meta) {
+    const err = new Error('未能读取这条抖音视频信息（可能触发了平台校验或需要登录）。请点击「抖音登录」后重试，或把视频保存到本地直接拖入窗口。');
+    err.code = 'DOUYIN_AUTH_REQUIRED';
+    throw err;
+  }
+  if (meta.isImageNote) {
+    const err = new Error('这条抖音链接是图文相册作品，没有可识别的语音内容。');
+    err.code = 'DOUYIN_IMAGE_ONLY';
+    throw err;
+  }
+  if (!meta.videoUrls.length) {
+    const err = new Error('未能获取到这条抖音视频的播放流（可能受平台风控或权限限制）。可点击「抖音登录」后重试，或保存视频后拖入窗口。');
+    err.code = 'DOUYIN_AUTH_REQUIRED';
+    throw err;
+  }
+
+  onEvent('video', 'done', meta.title);
+  return meta;
+}
+
+/** 依次尝试备用地址下载抖音视频流（供 ffmpeg 抽取音轨）。 */
+async function downloadDouyinMedia(
+  urls,
+  filePath,
+  { downloadImpl = safeDownload, cookieJar = null, cookieHeader = '', signal, onProgress } = {},
+) {
+  const failures = [];
+  const headers = {
+    'User-Agent': MOBILE_USER_AGENT,
+    Referer: 'https://www.douyin.com/',
+  };
+  if (cookieHeader && !cookieJar) headers.Cookie = cookieHeader;
+  for (const url of urls) {
+    try {
+      return await downloadImpl(url, filePath, {
+        headers,
+        cookieJar: cookieJar || undefined,
+        signal,
+        onProgress,
+        connectTimeoutMs: 15000,
+        timeoutMs: 60000,
+      });
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+      failures.push(err.message);
+    }
+  }
+  const err = new Error(`抖音视频下载失败（${failures.slice(0, 2).join('；')}）。可尝试登录后重试或保存本地后拖入窗口。`);
+  err.code = 'DOUYIN_DOWNLOAD_FAILED';
+  throw err;
+}
+
+module.exports = {
+  isDouyinInput,
+  parseDouyinInput,
+  parseRouterDataFromHtml,
+  normalizePlayUrl,
+  resolveDouyinShortUrl,
+  fetchDouyinVideo,
+  downloadDouyinMedia,
+};

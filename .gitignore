@@ -1,0 +1,16 @@
+# 构建产物与临时源码
+build/whisper.cpp-src*
+build/*.iconset/
+dist/
+release/
+resources/whisper-cli
+resources/whisper/whisper-cli
+resources/whisper/*.exe
+resources/whisper/*.dll
+
+node_modules/
+
+# 本地数据（登录凭证、模型）不应放在项目目录里
+*.bin
+login-qr.png
+.DS_Store

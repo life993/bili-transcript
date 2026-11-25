@@ -1,0 +1,123 @@
+{
+  "name": "bili-transcript",
+  "productName": "视频文稿助手",
+  "version": "2.1.0",
+  "description": "支持 B 站 / 抖音 / 小红书及本地音视频，一键离线提取文稿、批量整理、AI 润色与多格式导出",
+  "main": "electron/main.js",
+  "private": true,
+  "license": "MIT",
+  "author": "azuo",
+  "scripts": {
+    "start": "electron .",
+    "cli": "node scripts/cli.js",
+    "inspect": "node scripts/inspect-cues.js",
+    "analyze": "node scripts/analyze-punctuation.js",
+    "test": "node scripts/run-tests.js",
+    "test:electron": "electron test/electron/smoke.js",
+    "build:icons": "electron scripts/generate-icons.js",
+    "build:whisper": "bash scripts/build-whisper.sh",
+    "build:whisper:win": "powershell -ExecutionPolicy Bypass -File scripts/build-whisper-win.ps1",
+    "pack": "npm run build:whisper && electron-builder --mac --arm64 --dir",
+    "dist": "npm run build:whisper && electron-builder --mac --arm64",
+    "pack:win": "npm run build:whisper:win && electron-builder --win --x64 --dir",
+    "dist:win": "npm run build:whisper:win && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "docx": "^9.16.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "ffmpeg-static": "^5.3.0"
+  },
+  "build": {
+    "appId": "com.azuo.bilitranscript",
+    "productName": "视频文稿助手",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "renderer/**",
+      "package.json",
+      {
+        "excludes": ["**/*.map", "**/*.md"]
+      }
+    ],
+    "npmRebuild": false,
+    "afterPack": "scripts/after-pack.js",
+    "mac": {
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extraResources": [
+        {
+          "from": "resources/whisper/whisper-cli",
+          "to": "whisper/whisper-cli"
+        },
+        {
+          "from": "node_modules/ffmpeg-static/ffmpeg",
+          "to": "bin/ffmpeg"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "视频文稿助手 ${version}"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "resources/whisper",
+          "to": "whisper",
+          "filter": [
+            "**/*.exe",
+            "**/*.dll"
+          ]
+        },
+        {
+          "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+          "to": "bin/ffmpeg.exe"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "视频文稿助手",
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "language": "2052"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- 应用图标：圆角方块底 + 标志（小电视对话框，右侧是成行的文字） -->
+  <defs>
+    <path id="tile" d="M512 100c300 0 412 112 412 412S812 924 512 924 100 812 100 512 212 100 512 100Z"/>
+  </defs>
+  <use href="#tile" fill="#cf3a66"/>
+  <g transform="translate(208 208) scale(25.3333)" fill="none" stroke="#fffdf8" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 8.5 3.4 5.6M13 8.5l1.6-2.9"/>
+    <rect x="3" y="8.5" width="12" height="9" rx="3"/>
+    <path d="M6.6 12.2v1.6M11.4 12.2v1.6"/>
+    <path d="M18 9.5h3M17 12.5h3.6M18 15.5h3"/>
+  </g>
+</svg>
