@@ -142,6 +142,7 @@
     applyBtn,
     exportDocxBtn,
     exportMdBtn,
+    ttsBtn,
     closeBtn,
     configTipBtn,
     api,
@@ -151,6 +152,7 @@
     getCurrentTitle,
     getCurrentHistoryId,
     onApplyToEditor,
+    onSendToTts,
     onOpenAiSettings,
     onSpeedModeChange,
     onToast,
@@ -185,9 +187,33 @@
     };
 
     function allTemplates() {
+      const cfg = getAiSettings() || {};
       const builtin = getBuiltinTemplates() || [];
-      const custom = (getAiSettings() && getAiSettings().customTemplates) || [];
-      return [...builtin, ...custom];
+      const overrides = cfg.builtinOverrides && typeof cfg.builtinOverrides === 'object' ? cfg.builtinOverrides : {};
+      const hidden = new Set(Array.isArray(cfg.hiddenBuiltinIds) ? cfg.hiddenBuiltinIds.map(String) : []);
+      const mergedBuiltin = [];
+      for (const base of builtin) {
+        if (!base || hidden.has(base.id)) continue;
+        const ov = overrides[base.id];
+        if (ov && typeof ov === 'object') {
+          mergedBuiltin.push({
+            ...base,
+            name: typeof ov.name === 'string' && ov.name.trim() ? ov.name.trim() : base.name,
+            hint: typeof ov.hint === 'string' ? ov.hint.trim() : base.hint,
+            prompt: typeof ov.prompt === 'string' && ov.prompt.trim() ? ov.prompt.trim() : base.prompt,
+            isBuiltin: true,
+            isCustomized: true,
+          });
+        } else {
+          mergedBuiltin.push({ ...base, isBuiltin: true, isCustomized: false });
+        }
+      }
+      const custom = (Array.isArray(cfg.customTemplates) ? cfg.customTemplates : []).map((t) => ({
+        ...t,
+        isBuiltin: false,
+        isCustomized: false,
+      }));
+      return [...mergedBuiltin, ...custom];
     }
 
     function currentTemplate() {
@@ -232,17 +258,26 @@
       const list = allTemplates();
       const prev = templateSelect.value;
       const frag = document.createDocumentFragment();
-      for (const tpl of list) {
+      if (!list.length) {
         const opt = document.createElement('option');
-        opt.value = tpl.id;
-        const hasCache = Boolean(cachedOutputs && cachedOutputs[tpl.id] && cachedOutputs[tpl.id].text);
-        opt.textContent = hasCache ? `${tpl.name} · 已生成` : tpl.name;
+        opt.value = '';
+        opt.textContent = '暂无模板（请点击「配置」添加或恢复默认）';
         frag.append(opt);
+      } else {
+        for (const tpl of list) {
+          const opt = document.createElement('option');
+          opt.value = tpl.id;
+          const hasCache = Boolean(cachedOutputs && cachedOutputs[tpl.id] && cachedOutputs[tpl.id].text);
+          opt.textContent = hasCache ? `${tpl.name} · 已生成` : tpl.name;
+          frag.append(opt);
+        }
       }
       templateSelect.replaceChildren(frag);
       if (prev && list.some((t) => t.id === prev)) templateSelect.value = prev;
+      else if (list[0]) templateSelect.value = list[0].id;
       updateHint();
       syncSpeedButton();
+      syncButtons();
     }
 
     function updateHint() {
@@ -338,14 +373,17 @@
 
     function syncButtons() {
       const hasOutput = Boolean(generatedText.trim());
+      const hasTemplate = allTemplates().length > 0;
       runBtn.hidden = running;
+      runBtn.disabled = running || !hasTemplate;
       stopBtn.hidden = !running;
-      templateSelect.disabled = running;
+      templateSelect.disabled = running || !hasTemplate;
       if (speedToggleBtn) speedToggleBtn.disabled = running;
       copyBtn.disabled = running || !hasOutput;
       applyBtn.disabled = running || !hasOutput;
       exportDocxBtn.disabled = running || !hasOutput;
       exportMdBtn.disabled = running || !hasOutput;
+      if (ttsBtn) ttsBtn.disabled = running || !hasOutput;
       if (viewToggleBtn) viewToggleBtn.hidden = running || !hasOutput;
     }
 
@@ -636,11 +674,19 @@
     });
     exportDocxBtn.addEventListener('click', () => exportAiOutput('docx'));
     exportMdBtn.addEventListener('click', () => exportAiOutput('md'));
+    if (ttsBtn) {
+      ttsBtn.addEventListener('click', () => {
+        const body = generatedText.trim() || outputEl.textContent.trim();
+        if (!body) return;
+        onSendToTts?.(body);
+      });
+    }
 
     return {
       open,
       close,
       isOpen: () => !panel.hidden,
+      getGeneratedText: () => generatedText.trim() || outputEl.textContent.trim(),
       renderTemplates,
       syncSpeedButton,
       handleChunk,

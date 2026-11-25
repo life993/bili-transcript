@@ -79,6 +79,7 @@
     },
     aiPresets: {},
     aiTemplates: [],
+    ttsModels: [],
     settings: {
       whisperEnabled: true,
       model: null,
@@ -92,7 +93,41 @@
       quickSave: false,
       includeMeta: true,
       aiPanelRatio: 0.44,
-      ai: { enabled: false, preset: 'deepseek', baseUrl: '', model: '', speedMode: 'fast', concurrency: 3, hasApiKey: false, apiKeyMasked: '', customTemplates: [] },
+      ai: {
+        enabled: false,
+        preset: 'deepseek',
+        baseUrl: '',
+        model: '',
+        speedMode: 'fast',
+        concurrency: 3,
+        hasApiKey: false,
+        apiKeyMasked: '',
+        builtinOverrides: {},
+        hiddenBuiltinIds: [],
+        customTemplates: [],
+      },
+      tts: {
+        provider: 'fish',
+        baseUrl: 'https://api.fish.audio',
+        model: 's2.1-pro',
+        hasApiKey: false,
+        apiKeyMasked: '',
+        defaultVoiceId: '',
+        speed: 1.0,
+        paragraphPauseSec: 0.4,
+        format: 'mp3',
+        voices: [],
+        bgmEnabled: false,
+        defaultBgmId: '',
+        bgmVolume: 0.18,
+        bgmDucking: true,
+        bgmLoop: true,
+        bgmFadeInSec: 1.5,
+        bgmFadeOutSec: 2.5,
+        bgmIntroSec: 0.5,
+        bgmOutroSec: 2.0,
+        bgmLibrary: [],
+      },
     },
     speech: { whisperReady: false, ffmpegReady: false, models: [] },
     storage: { modelsBytes: 0, historyBytes: 0, totalBytes: 0 },
@@ -427,10 +462,101 @@
     aiTestBtn: $('#aiTestBtn'),
     aiTestStatus: $('#aiTestStatus'),
     aiCustomTemplateList: $('#aiCustomTemplateList'),
+    resetBuiltinTplBtn: $('#resetBuiltinTplBtn'),
+    tplFormModeHint: $('#tplFormModeHint'),
     newTplName: $('#newTplName'),
+    newTplHint: $('#newTplHint'),
     newTplPrompt: $('#newTplPrompt'),
     addCustomTplBtn: $('#addCustomTplBtn'),
+    cancelEditTplBtn: $('#cancelEditTplBtn'),
+    ttsOpenBtn: $('#ttsOpenBtn'),
+    aiTtsBtn: $('#aiTtsBtn'),
+    ttsDialog: $('#ttsDialog'),
+    ttsOpenSettingsBtn: $('#ttsOpenSettingsBtn'),
+    ttsSourceButtons: $$('[data-tts-source]'),
+    ttsCleanToggle: $('#ttsCleanToggle'),
+    ttsStatsText: $('#ttsStatsText'),
+    ttsResetTextBtn: $('#ttsResetTextBtn'),
+    ttsTextInput: $('#ttsTextInput'),
+    ttsVoiceSelect: $('#ttsVoiceSelect'),
+    ttsFormatSelect: $('#ttsFormatSelect'),
+    ttsSpeedRange: $('#ttsSpeedRange'),
+    ttsSpeedVal: $('#ttsSpeedVal'),
+    ttsPauseSelect: $('#ttsPauseSelect'),
+    ttsErrorNotice: $('#ttsErrorNotice'),
+    ttsErrorText: $('#ttsErrorText'),
+    ttsErrorActions: $('#ttsErrorActions'),
+    ttsProgressWrap: $('#ttsProgressWrap'),
+    ttsProgressText: $('#ttsProgressText'),
+    ttsProgressFill: $('#ttsProgressFill'),
+    ttsCancelBtn: $('#ttsCancelBtn'),
+    ttsAudioWrap: $('#ttsAudioWrap'),
+    ttsAudioLabel: $('#ttsAudioLabel'),
+    ttsAudioMeta: $('#ttsAudioMeta'),
+    ttsAudioPlayer: $('#ttsAudioPlayer'),
+    ttsPreviewBtn: $('#ttsPreviewBtn'),
+    ttsSaveAudioBtn: $('#ttsSaveAudioBtn'),
+    ttsGenerateBtn: $('#ttsGenerateBtn'),
+    ttsBaseUrlInput: $('#ttsBaseUrlInput'),
+    ttsApiKeyInput: $('#ttsApiKeyInput'),
+    ttsKeyMaskedTag: $('#ttsKeyMaskedTag'),
+    ttsClearKeyBtn: $('#ttsClearKeyBtn'),
+    ttsModelSelect: $('#ttsModelSelect'),
+    ttsCustomModelInput: $('#ttsCustomModelInput'),
+    ttsDefaultFormatSelect: $('#ttsDefaultFormatSelect'),
+    ttsDefaultSpeedSelect: $('#ttsDefaultSpeedSelect'),
+    ttsDefaultPauseSelect: $('#ttsDefaultPauseSelect'),
+    ttsSaveAndTestBtn: $('#ttsSaveAndTestBtn'),
+    ttsSaveBtn: $('#ttsSaveBtn'),
+    ttsTestBtn: $('#ttsTestBtn'),
+    ttsTestStatus: $('#ttsTestStatus'),
+    ttsImportModelsBtn: $('#ttsImportModelsBtn'),
+    ttsImportPanel: $('#ttsImportPanel'),
+    ttsImportSearchInput: $('#ttsImportSearchInput'),
+    ttsImportFetchBtn: $('#ttsImportFetchBtn'),
+    ttsImportCloseBtn: $('#ttsImportCloseBtn'),
+    ttsImportStatus: $('#ttsImportStatus'),
+    ttsImportList: $('#ttsImportList'),
+    ttsVoiceList: $('#ttsVoiceList'),
+    ttsVoicePreviewWrap: $('#ttsVoicePreviewWrap'),
+    ttsVoicePreviewLabel: $('#ttsVoicePreviewLabel'),
+    ttsVoicePreviewCloseBtn: $('#ttsVoicePreviewCloseBtn'),
+    ttsVoicePreviewAudio: $('#ttsVoicePreviewAudio'),
+    ttsVoiceFormHint: $('#ttsVoiceFormHint'),
+    ttsVoiceNameInput: $('#ttsVoiceNameInput'),
+    ttsVoiceRefInput: $('#ttsVoiceRefInput'),
+    ttsVoiceNoteInput: $('#ttsVoiceNoteInput'),
+    ttsVoiceSpeedInput: $('#ttsVoiceSpeedInput'),
+    ttsSaveVoiceBtn: $('#ttsSaveVoiceBtn'),
+    ttsCancelVoiceEditBtn: $('#ttsCancelVoiceEditBtn'),
+    ttsImportBgmBtn: $('#ttsImportBgmBtn'),
+    ttsBgmList: $('#ttsBgmList'),
+    ttsBgmToggle: $('#ttsBgmToggle'),
+    ttsBgmBody: $('#ttsBgmBody'),
+    ttsBgmSelect: $('#ttsBgmSelect'),
+    ttsBgmQuickImportBtn: $('#ttsBgmQuickImportBtn'),
+    ttsBgmPreviewTrackBtn: $('#ttsBgmPreviewTrackBtn'),
+    ttsBgmVolumeRange: $('#ttsBgmVolumeRange'),
+    ttsBgmVolumeVal: $('#ttsBgmVolumeVal'),
+    ttsBgmDuckingToggle: $('#ttsBgmDuckingToggle'),
+    ttsBgmIntroSelect: $('#ttsBgmIntroSelect'),
+    ttsBgmOutroSelect: $('#ttsBgmOutroSelect'),
+    ttsBgmFadeInSelect: $('#ttsBgmFadeInSelect'),
+    ttsBgmFadeOutSelect: $('#ttsBgmFadeOutSelect'),
+    ttsBgmLoopToggle: $('#ttsBgmLoopToggle'),
+    ttsRemixBtn: $('#ttsRemixBtn'),
     toast: $('#toast'),
+  };
+
+  let editingAiTpl = null; // { id, isBuiltin } | null
+  let editingVoiceId = '';
+  let renamingBgmId = '';
+  let ttsDialogState = {
+    source: 'editor',
+    selectionText: '',
+    running: false,
+    lastFull: null,
+    mixDirty: false,
   };
 
   let toastTimer = 0;
@@ -731,6 +857,7 @@
     applyBtn: el.aiApplyBtn,
     exportDocxBtn: el.aiExportDocxBtn,
     exportMdBtn: el.aiExportMdBtn,
+    ttsBtn: el.aiTtsBtn,
     closeBtn: el.aiCloseBtn,
     configTipBtn: el.aiConfigTipBtn,
     api,
@@ -751,6 +878,7 @@
       updateStats();
       flushDraftSave();
     },
+    onSendToTts: () => openTtsDialog('ai'),
     onOpenAiSettings: () => openSettings('ai'),
     onSpeedModeChange: async (mode) => {
       const reply = await api.aiSaveConfig({ speedMode: mode });
@@ -2817,8 +2945,9 @@
   }
 
   function renderStorageSummary() {
-    const s = state.storage || { modelsBytes: 0, historyBytes: 0, totalBytes: 0 };
-    el.storageStatsText.textContent = `模型 ${formatBytes(s.modelsBytes)} · 历史记录 ${formatBytes(s.historyBytes)}（共 ${formatBytes(s.totalBytes)}）`;
+    const s = state.storage || { modelsBytes: 0, historyBytes: 0, bgmBytes: 0, totalBytes: 0 };
+    const bgmPart = s.bgmBytes > 0 ? ` · 背景音乐 ${formatBytes(s.bgmBytes)}` : '';
+    el.storageStatsText.textContent = `模型 ${formatBytes(s.modelsBytes)} · 历史记录 ${formatBytes(s.historyBytes)}${bgmPart}（共 ${formatBytes(s.totalBytes)}）`;
   }
 
   function updateAiProtocolHint() {
@@ -2841,6 +2970,165 @@
     }
   }
 
+  function getEffectiveAiTemplates() {
+    const cfg = state.settings.ai || {};
+    const overrides = cfg.builtinOverrides && typeof cfg.builtinOverrides === 'object' ? cfg.builtinOverrides : {};
+    const hidden = new Set(Array.isArray(cfg.hiddenBuiltinIds) ? cfg.hiddenBuiltinIds.map(String) : []);
+    const list = [];
+    for (const base of state.aiTemplates || []) {
+      if (hidden.has(base.id)) continue;
+      const ov = overrides[base.id];
+      if (ov && typeof ov === 'object') {
+        list.push({
+          ...base,
+          name: typeof ov.name === 'string' && ov.name.trim() ? ov.name.trim() : base.name,
+          hint: typeof ov.hint === 'string' ? ov.hint.trim() : base.hint,
+          prompt: typeof ov.prompt === 'string' && ov.prompt.trim() ? ov.prompt.trim() : base.prompt,
+          isBuiltin: true,
+          isCustomized: true,
+        });
+      } else {
+        list.push({ ...base, isBuiltin: true, isCustomized: false });
+      }
+    }
+    const custom = Array.isArray(cfg.customTemplates) ? cfg.customTemplates : [];
+    for (const tpl of custom) {
+      if (!tpl || !tpl.name || !tpl.prompt) continue;
+      list.push({ ...tpl, isBuiltin: false, isCustomized: false });
+    }
+    return list;
+  }
+
+  function resetAiTemplateForm() {
+    editingAiTpl = null;
+    if (el.newTplName) el.newTplName.value = '';
+    if (el.newTplHint) el.newTplHint.value = '';
+    if (el.newTplPrompt) el.newTplPrompt.value = '';
+    if (el.addCustomTplBtn) el.addCustomTplBtn.textContent = '添加自定义模板';
+    if (el.cancelEditTplBtn) el.cancelEditTplBtn.hidden = true;
+    if (el.tplFormModeHint) {
+      el.tplFormModeHint.textContent = '';
+      el.tplFormModeHint.hidden = true;
+    }
+  }
+
+  function startEditAiTemplate(tpl) {
+    if (!tpl) return;
+    editingAiTpl = { id: tpl.id, isBuiltin: Boolean(tpl.isBuiltin) };
+    if (el.newTplName) el.newTplName.value = tpl.name || '';
+    if (el.newTplHint) el.newTplHint.value = tpl.hint || '';
+    if (el.newTplPrompt) el.newTplPrompt.value = tpl.prompt || '';
+    if (el.addCustomTplBtn) el.addCustomTplBtn.textContent = '保存修改';
+    if (el.cancelEditTplBtn) el.cancelEditTplBtn.hidden = false;
+    if (el.tplFormModeHint) {
+      el.tplFormModeHint.textContent = `正在编辑${tpl.isBuiltin ? '预设' : '自定义'}模板「${tpl.name}」`;
+      el.tplFormModeHint.hidden = false;
+    }
+    renderAiTemplateList();
+    if (el.newTplName) {
+      el.newTplName.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      el.newTplName.focus();
+    }
+  }
+
+  function renderAiTemplateList() {
+    const cfg = state.settings.ai || {};
+    const overrides = cfg.builtinOverrides && typeof cfg.builtinOverrides === 'object' ? cfg.builtinOverrides : {};
+    const hiddenIds = Array.isArray(cfg.hiddenBuiltinIds) ? cfg.hiddenBuiltinIds : [];
+    const custom = Array.isArray(cfg.customTemplates) ? cfg.customTemplates : [];
+    const hasBuiltinChanges = Object.keys(overrides).length > 0 || hiddenIds.length > 0;
+    if (el.resetBuiltinTplBtn) el.resetBuiltinTplBtn.hidden = !hasBuiltinChanges;
+
+    const list = getEffectiveAiTemplates();
+    const frag = document.createDocumentFragment();
+    if (!list.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.style.margin = '4px 0';
+      empty.textContent = '当前没有任何整理模板，请在下方添加或点击右上角「恢复默认预设」。';
+      frag.append(empty);
+    }
+    for (const tpl of list) {
+      const row = document.createElement('div');
+      row.className = 'custom-tpl-item';
+      row.dataset.tplId = tpl.id;
+      if (editingAiTpl && editingAiTpl.id === tpl.id) row.classList.add('is-editing');
+
+      const main = document.createElement('div');
+      main.className = 'custom-tpl-main';
+      const titleRow = document.createElement('div');
+      titleRow.className = 'custom-tpl-title-row';
+
+      const name = document.createElement('span');
+      name.className = 'custom-tpl-name';
+      name.textContent = tpl.name;
+
+      const badge = document.createElement('span');
+      badge.className = 'custom-tpl-badge';
+      if (tpl.isBuiltin) {
+        badge.textContent = tpl.isCustomized ? '预设 · 已修改' : '预设';
+        if (tpl.isCustomized) badge.classList.add('is-accent');
+      } else {
+        badge.textContent = '自定义';
+      }
+      titleRow.append(name, badge);
+
+      const summary = document.createElement('span');
+      summary.className = 'custom-tpl-summary';
+      const previewLine = String(tpl.hint || tpl.prompt || '').replace(/\s+/g, ' ').trim();
+      summary.textContent = previewLine;
+      summary.title = tpl.prompt || '';
+
+      main.append(titleRow, summary);
+
+      const actions = document.createElement('div');
+      actions.className = 'custom-tpl-actions';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'link small';
+      editBtn.dataset.tplAction = 'edit';
+      editBtn.textContent = editingAiTpl && editingAiTpl.id === tpl.id ? '编辑中' : '编辑';
+      editBtn.addEventListener('click', () => startEditAiTemplate(tpl));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'link small';
+      delBtn.dataset.tplAction = 'delete';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', async () => {
+        if (tpl.isBuiltin) {
+          const nextHidden = [...new Set([...hiddenIds, tpl.id])];
+          const nextOverrides = { ...overrides };
+          delete nextOverrides[tpl.id];
+          const reply = await api.aiSaveConfig({ hiddenBuiltinIds: nextHidden, builtinOverrides: nextOverrides });
+          if (reply.ok) {
+            state.settings = reply.settings;
+            if (editingAiTpl && editingAiTpl.id === tpl.id) resetAiTemplateForm();
+            renderAiTemplateList();
+            aiCtrl.renderTemplates();
+            toast(`已删除预设模板「${tpl.name}」（可随时点击“恢复默认预设”找回）`);
+          }
+          return;
+        }
+        const nextList = custom.filter((t) => t.id !== tpl.id);
+        const reply = await api.aiSaveConfig({ customTemplates: nextList });
+        if (reply.ok) {
+          state.settings = reply.settings;
+          if (editingAiTpl && editingAiTpl.id === tpl.id) resetAiTemplateForm();
+          renderAiTemplateList();
+          aiCtrl.renderTemplates();
+          toast(`已删除模板「${tpl.name}」`);
+        }
+      });
+
+      actions.append(editBtn, delBtn);
+      row.append(main, actions);
+      frag.append(row);
+    }
+    el.aiCustomTemplateList.replaceChildren(frag);
+  }
+
   function renderAiSettings() {
     const cfg = state.settings.ai || {};
     const preset = cfg.preset || 'deepseek';
@@ -2857,31 +3145,886 @@
     el.aiTestStatus.textContent = '';
     el.aiTestStatus.classList.remove('is-ok', 'is-err');
     updateAiProtocolHint();
+    renderAiTemplateList();
+  }
 
-    const custom = Array.isArray(cfg.customTemplates) ? cfg.customTemplates : [];
+  /* ── 语音合成（Fish Audio TTS）设置与配音弹窗 ────── */
+
+  function getTtsSettings() {
+    return (state.settings && state.settings.tts) || {
+      provider: 'fish',
+      baseUrl: 'https://api.fish.audio',
+      model: 's2.1-pro',
+      hasApiKey: false,
+      apiKeyMasked: '',
+      defaultVoiceId: '',
+      speed: 1.0,
+      paragraphPauseSec: 0.4,
+      format: 'mp3',
+      voices: [],
+      bgmEnabled: false,
+      defaultBgmId: '',
+      bgmVolume: 0.18,
+      bgmDucking: true,
+      bgmLoop: true,
+      bgmFadeInSec: 1.5,
+      bgmFadeOutSec: 2.5,
+      bgmIntroSec: 0.5,
+      bgmOutroSec: 2.0,
+      bgmLibrary: [],
+    };
+  }
+
+  function resolveSelectedTtsModelFromForm() {
+    if (!el.ttsModelSelect) return 's2.1-pro';
+    if (el.ttsModelSelect.value === 'custom') {
+      return (el.ttsCustomModelInput && el.ttsCustomModelInput.value.trim()) || 's2.1-pro';
+    }
+    return el.ttsModelSelect.value || 's2.1-pro';
+  }
+
+  function resetTtsVoiceForm() {
+    editingVoiceId = '';
+    if (el.ttsVoiceNameInput) el.ttsVoiceNameInput.value = '';
+    if (el.ttsVoiceRefInput) el.ttsVoiceRefInput.value = '';
+    if (el.ttsVoiceNoteInput) el.ttsVoiceNoteInput.value = '';
+    if (el.ttsVoiceSpeedInput) el.ttsVoiceSpeedInput.value = '';
+    if (el.ttsSaveVoiceBtn) el.ttsSaveVoiceBtn.textContent = '添加音色';
+    if (el.ttsCancelVoiceEditBtn) el.ttsCancelVoiceEditBtn.hidden = true;
+    if (el.ttsVoiceFormHint) {
+      el.ttsVoiceFormHint.textContent = '';
+      el.ttsVoiceFormHint.hidden = true;
+    }
+  }
+
+  function startEditTtsVoice(voice) {
+    if (!voice) return;
+    editingVoiceId = voice.id;
+    if (el.ttsVoiceNameInput) el.ttsVoiceNameInput.value = voice.name || '';
+    if (el.ttsVoiceRefInput) el.ttsVoiceRefInput.value = voice.referenceId || '';
+    if (el.ttsVoiceNoteInput) el.ttsVoiceNoteInput.value = voice.note || '';
+    if (el.ttsVoiceSpeedInput) el.ttsVoiceSpeedInput.value = voice.speed ? String(voice.speed) : '';
+    if (el.ttsSaveVoiceBtn) el.ttsSaveVoiceBtn.textContent = '保存修改';
+    if (el.ttsCancelVoiceEditBtn) el.ttsCancelVoiceEditBtn.hidden = false;
+    if (el.ttsVoiceFormHint) {
+      el.ttsVoiceFormHint.textContent = `正在编辑音色「${voice.name}」`;
+      el.ttsVoiceFormHint.hidden = false;
+    }
+    renderTtsVoiceList();
+    if (el.ttsVoiceNameInput) {
+      el.ttsVoiceNameInput.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      el.ttsVoiceNameInput.focus();
+    }
+  }
+
+  async function previewSettingsVoice(voice) {
+    const cfg = getTtsSettings();
+    const typedKey = el.ttsApiKeyInput ? el.ttsApiKeyInput.value.trim() : '';
+    if (!typedKey && !cfg.hasApiKey) {
+      toast('请先填写 Fish Audio API Key 再试听音色');
+      return;
+    }
+    toast(`正在合成「${voice.name}」试听片段…`);
+    const reply = await api.ttsSynthesize({
+      baseUrl: el.ttsBaseUrlInput ? el.ttsBaseUrlInput.value.trim() : cfg.baseUrl,
+      apiKey: typedKey || undefined,
+      model: resolveSelectedTtsModelFromForm(),
+      referenceId: voice.referenceId || '',
+      speed: voice.speed || Number(el.ttsDefaultSpeedSelect ? el.ttsDefaultSpeedSelect.value : cfg.speed) || 1.0,
+      text: '你好，这是当前音色的语音合成试听效果。',
+      previewOnly: true,
+    });
+    if (reply && reply.ok && reply.mediaUrl) {
+      if (el.ttsVoicePreviewLabel) el.ttsVoicePreviewLabel.textContent = `音色试听：${voice.name}`;
+      if (el.ttsVoicePreviewWrap) el.ttsVoicePreviewWrap.hidden = false;
+      if (el.ttsVoicePreviewAudio) {
+        el.ttsVoicePreviewAudio.src = reply.mediaUrl;
+        el.ttsVoicePreviewAudio.play().catch(() => {});
+      }
+    } else if (!reply || !reply.canceled) {
+      toast((reply && reply.error && reply.error.message) || '试听失败', null, { isError: true });
+    }
+  }
+
+  function renderTtsVoiceList() {
+    if (!el.ttsVoiceList) return;
+    const cfg = getTtsSettings();
+    const voices = Array.isArray(cfg.voices) ? cfg.voices : [];
     const frag = document.createDocumentFragment();
-    for (const tpl of custom) {
+    if (!voices.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.style.margin = '4px 0';
+      empty.textContent = '暂未添加自定义音色。可以直接在下方填写 Reference ID，或点击右上角「从 Fish Audio 导入」。';
+      frag.append(empty);
+    }
+    for (const v of voices) {
       const row = document.createElement('div');
       row.className = 'custom-tpl-item';
+      row.dataset.voiceId = v.id;
+      if (editingVoiceId === v.id) row.classList.add('is-editing');
+
+      const main = document.createElement('div');
+      main.className = 'custom-tpl-main';
+      const titleRow = document.createElement('div');
+      titleRow.className = 'custom-tpl-title-row';
+
       const name = document.createElement('span');
-      name.textContent = tpl.name;
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'link small';
-      del.textContent = '删除';
-      del.addEventListener('click', async () => {
-        const nextList = custom.filter((t) => t.id !== tpl.id);
-        const reply = await api.aiSaveConfig({ customTemplates: nextList });
+      name.className = 'custom-tpl-name';
+      name.textContent = v.name;
+      titleRow.append(name);
+
+      if (cfg.defaultVoiceId === v.id) {
+        const defBadge = document.createElement('span');
+        defBadge.className = 'custom-tpl-badge is-accent';
+        defBadge.textContent = '默认';
+        titleRow.append(defBadge);
+      }
+      if (v.speed) {
+        const spdBadge = document.createElement('span');
+        spdBadge.className = 'custom-tpl-badge';
+        spdBadge.textContent = `${Number(v.speed).toFixed(2)}x`;
+        titleRow.append(spdBadge);
+      }
+
+      const summary = document.createElement('span');
+      summary.className = 'custom-tpl-summary';
+      const refText = v.referenceId ? `ID: ${v.referenceId}` : '官方默认音色（无 Reference ID）';
+      summary.textContent = v.note ? `${v.note} · ${refText}` : refText;
+      summary.title = refText;
+
+      main.append(titleRow, summary);
+
+      const actions = document.createElement('div');
+      actions.className = 'custom-tpl-actions';
+
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'link small';
+      previewBtn.textContent = '试听';
+      previewBtn.addEventListener('click', () => previewSettingsVoice(v));
+
+      if (cfg.defaultVoiceId !== v.id) {
+        const defBtn = document.createElement('button');
+        defBtn.type = 'button';
+        defBtn.className = 'link small';
+        defBtn.textContent = '设为默认';
+        defBtn.addEventListener('click', async () => {
+          const reply = await api.ttsSaveConfig({ defaultVoiceId: v.id });
+          if (reply.ok) {
+            state.settings = reply.settings;
+            renderTtsVoiceList();
+            toast(`已将「${v.name}」设为默认配音音色`);
+          }
+        });
+        actions.append(defBtn);
+      }
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'link small';
+      editBtn.dataset.voiceAction = 'edit';
+      editBtn.textContent = editingVoiceId === v.id ? '编辑中' : '编辑';
+      editBtn.addEventListener('click', () => startEditTtsVoice(v));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'link small';
+      delBtn.dataset.voiceAction = 'delete';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', async () => {
+        const nextVoices = voices.filter((item) => item.id !== v.id);
+        const reply = await api.ttsSaveConfig({ voices: nextVoices });
         if (reply.ok) {
           state.settings = reply.settings;
-          renderAiSettings();
-          aiCtrl.renderTemplates();
+          if (editingVoiceId === v.id) resetTtsVoiceForm();
+          renderTtsVoiceList();
+          toast(`已删除音色「${v.name}」`);
         }
       });
-      row.append(name, del);
+
+      actions.append(previewBtn, editBtn, delBtn);
+      row.append(main, actions);
       frag.append(row);
     }
-    el.aiCustomTemplateList.replaceChildren(frag);
+    el.ttsVoiceList.replaceChildren(frag);
+  }
+
+  function renderTtsSettings() {
+    if (!el.ttsBaseUrlInput) return;
+    const cfg = getTtsSettings();
+    el.ttsBaseUrlInput.value = cfg.baseUrl || 'https://api.fish.audio';
+    el.ttsApiKeyInput.value = '';
+    if (el.ttsKeyMaskedTag) el.ttsKeyMaskedTag.textContent = cfg.hasApiKey ? `（已加密保存 ${cfg.apiKeyMasked}）` : '';
+    if (el.ttsClearKeyBtn) el.ttsClearKeyBtn.hidden = !cfg.hasApiKey;
+
+    const knownModels = new Set(['s2.1-pro', 's2-pro', 's1', 'speech-1.6', 'speech-1.5']);
+    const curModel = cfg.model || 's2.1-pro';
+    if (el.ttsModelSelect) {
+      if (knownModels.has(curModel)) {
+        el.ttsModelSelect.value = curModel;
+        if (el.ttsCustomModelInput) {
+          el.ttsCustomModelInput.hidden = true;
+          el.ttsCustomModelInput.value = '';
+        }
+      } else {
+        el.ttsModelSelect.value = 'custom';
+        if (el.ttsCustomModelInput) {
+          el.ttsCustomModelInput.hidden = false;
+          el.ttsCustomModelInput.value = curModel;
+        }
+      }
+    }
+    if (el.ttsDefaultFormatSelect) el.ttsDefaultFormatSelect.value = cfg.format || 'mp3';
+    if (el.ttsDefaultSpeedSelect) el.ttsDefaultSpeedSelect.value = String(cfg.speed || 1);
+    if (el.ttsDefaultPauseSelect) el.ttsDefaultPauseSelect.value = String(cfg.paragraphPauseSec ?? 0.4);
+    if (el.ttsTestStatus) {
+      el.ttsTestStatus.textContent = '';
+      el.ttsTestStatus.classList.remove('is-ok', 'is-err');
+    }
+    renderTtsVoiceList();
+    renderBgmLibrary();
+  }
+
+  async function previewBgmTrack(bgmId, target = 'settings') {
+    if (!bgmId) return;
+    const reply = await api.ttsPreviewBgm(bgmId);
+    if (!reply || !reply.ok || !reply.mediaUrl) {
+      toast((reply && reply.error && reply.error.message) || '无法试听该背景音乐', null, { isError: true });
+      return;
+    }
+    if (target === 'dialog') {
+      if (el.ttsAudioWrap) el.ttsAudioWrap.hidden = false;
+      if (el.ttsAudioLabel) el.ttsAudioLabel.textContent = `背景音乐原曲试听：${reply.name || 'BGM'}`;
+      if (el.ttsAudioMeta) el.ttsAudioMeta.textContent = '原曲预览';
+      if (el.ttsAudioPlayer) {
+        el.ttsAudioPlayer.src = reply.mediaUrl;
+        el.ttsAudioPlayer.play().catch(() => {});
+      }
+      return;
+    }
+    if (el.ttsVoicePreviewLabel) el.ttsVoicePreviewLabel.textContent = `背景音乐试听：${reply.name || 'BGM'}`;
+    if (el.ttsVoicePreviewWrap) el.ttsVoicePreviewWrap.hidden = false;
+    if (el.ttsVoicePreviewAudio) {
+      el.ttsVoicePreviewAudio.src = reply.mediaUrl;
+      el.ttsVoicePreviewAudio.play().catch(() => {});
+    }
+  }
+
+  function renderBgmLibrary() {
+    if (!el.ttsBgmList) return;
+    const cfg = getTtsSettings();
+    const lib = Array.isArray(cfg.bgmLibrary) ? cfg.bgmLibrary : [];
+    const frag = document.createDocumentFragment();
+    if (!lib.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.style.margin = '4px 0';
+      empty.textContent = '暂未导入背景音乐。点击右上角「导入背景音乐」选择本地音频或视频即可托管入库。';
+      frag.append(empty);
+    }
+    for (const item of lib) {
+      const row = document.createElement('div');
+      row.className = 'custom-tpl-item';
+      row.dataset.bgmId = item.id;
+      if (renamingBgmId === item.id) {
+        row.classList.add('is-editing');
+        const renameWrap = document.createElement('div');
+        renameWrap.className = 'tts-bgm-rename-row';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'setting-text-input';
+        input.value = item.name || '';
+        input.placeholder = '输入新的背景音乐名称';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-primary btn-small';
+        saveBtn.textContent = '保存';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-small';
+        cancelBtn.textContent = '取消';
+        const commitRename = async () => {
+          const nextName = input.value.trim();
+          if (!nextName) {
+            toast('请输入有效的背景音乐名称');
+            return;
+          }
+          const reply = await api.ttsSaveConfig({ bgmMetaUpdates: [{ id: item.id, name: nextName }] });
+          if (reply.ok) {
+            state.settings = reply.settings;
+            renamingBgmId = '';
+            renderBgmLibrary();
+            populateTtsBgmSelect();
+            toast(`已重命名为「${nextName}」`);
+          }
+        };
+        saveBtn.addEventListener('click', commitRename);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitRename();
+          } else if (e.key === 'Escape') {
+            renamingBgmId = '';
+            renderBgmLibrary();
+          }
+        });
+        cancelBtn.addEventListener('click', () => {
+          renamingBgmId = '';
+          renderBgmLibrary();
+        });
+        renameWrap.append(input, saveBtn, cancelBtn);
+        row.append(renameWrap);
+        frag.append(row);
+        setTimeout(() => input.focus(), 0);
+        continue;
+      }
+
+      const main = document.createElement('div');
+      main.className = 'custom-tpl-main';
+      const titleRow = document.createElement('div');
+      titleRow.className = 'custom-tpl-title-row';
+
+      const name = document.createElement('span');
+      name.className = 'custom-tpl-name';
+      name.textContent = item.name;
+      titleRow.append(name);
+
+      if (cfg.defaultBgmId === item.id) {
+        const defBadge = document.createElement('span');
+        defBadge.className = 'custom-tpl-badge is-accent';
+        defBadge.textContent = '默认';
+        titleRow.append(defBadge);
+      }
+
+      const summary = document.createElement('span');
+      summary.className = 'custom-tpl-summary';
+      const metaParts = [item.durationText || '', item.sizeBytes ? formatBytes(item.sizeBytes) : ''].filter(Boolean);
+      summary.textContent = metaParts.join(' · ') || '已托管';
+      main.append(titleRow, summary);
+
+      const actions = document.createElement('div');
+      actions.className = 'custom-tpl-actions';
+
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'link small';
+      previewBtn.textContent = '试听';
+      previewBtn.addEventListener('click', () => previewBgmTrack(item.id, 'settings'));
+
+      if (cfg.defaultBgmId !== item.id) {
+        const defBtn = document.createElement('button');
+        defBtn.type = 'button';
+        defBtn.className = 'link small';
+        defBtn.textContent = '设为默认';
+        defBtn.addEventListener('click', async () => {
+          const reply = await api.ttsSaveConfig({ defaultBgmId: item.id });
+          if (reply.ok) {
+            state.settings = reply.settings;
+            renderBgmLibrary();
+            populateTtsBgmSelect();
+            toast(`已将「${item.name}」设为默认背景音乐`);
+          }
+        });
+        actions.append(defBtn);
+      }
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'link small';
+      renameBtn.dataset.bgmAction = 'rename';
+      renameBtn.textContent = '重命名';
+      renameBtn.addEventListener('click', () => {
+        renamingBgmId = item.id;
+        renderBgmLibrary();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'link small';
+      delBtn.dataset.bgmAction = 'delete';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', async () => {
+        const reply = await api.ttsDeleteBgm(item.id);
+        if (reply && reply.ok) {
+          state.settings = reply.settings;
+          if (reply.storage) {
+            state.storage = reply.storage;
+            renderStorageSummary();
+          }
+          renderBgmLibrary();
+          populateTtsBgmSelect();
+          toast(`已删除背景音乐「${item.name}」`);
+        }
+      });
+
+      actions.append(previewBtn, renameBtn, delBtn);
+      row.append(main, actions);
+      frag.append(row);
+    }
+    el.ttsBgmList.replaceChildren(frag);
+  }
+
+  async function importBgmFiles({ selectInDialog = false } = {}) {
+    const reply = await api.ttsImportBgm();
+    if (!reply || reply.canceled) return;
+    if (!reply.ok) {
+      toast((reply.error && reply.error.message) || '导入背景音乐失败', null, { isError: true });
+      return;
+    }
+    state.settings = reply.settings;
+    if (reply.storage) {
+      state.storage = reply.storage;
+      renderStorageSummary();
+    }
+    renderBgmLibrary();
+    const firstImported = Array.isArray(reply.imported) && reply.imported[0] ? reply.imported[0] : null;
+    populateTtsBgmSelect(selectInDialog && firstImported ? firstImported.id : '');
+    if (selectInDialog && firstImported && el.ttsBgmToggle) {
+      el.ttsBgmToggle.checked = true;
+      syncTtsBgmPanelVisibility();
+      markTtsMixDirty();
+    }
+    const count = Array.isArray(reply.imported) ? reply.imported.length : 1;
+    toast(`已导入 ${count} 首背景音乐到 BGM 库`);
+  }
+
+  function populateTtsBgmSelect(preferredId = '') {
+    if (!el.ttsBgmSelect) return;
+    const cfg = getTtsSettings();
+    const lib = Array.isArray(cfg.bgmLibrary) ? cfg.bgmLibrary : [];
+    const prev = preferredId || el.ttsBgmSelect.value;
+    const frag = document.createDocumentFragment();
+    if (!lib.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '暂无背景音乐（点击右上角「+ 导入音乐」）';
+      frag.append(opt);
+    } else {
+      for (const item of lib) {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        const dur = item.durationText ? ` · ${item.durationText}` : '';
+        opt.textContent = cfg.defaultBgmId === item.id ? `${item.name}（默认）${dur}` : `${item.name}${dur}`;
+        frag.append(opt);
+      }
+    }
+    el.ttsBgmSelect.replaceChildren(frag);
+    if (prev && lib.some((b) => b.id === prev)) {
+      el.ttsBgmSelect.value = prev;
+    } else if (cfg.defaultBgmId && lib.some((b) => b.id === cfg.defaultBgmId)) {
+      el.ttsBgmSelect.value = cfg.defaultBgmId;
+    } else if (lib[0]) {
+      el.ttsBgmSelect.value = lib[0].id;
+    } else {
+      el.ttsBgmSelect.value = '';
+    }
+    syncTtsBgmPanelVisibility();
+  }
+
+  function syncTtsBgmPanelVisibility() {
+    const enabled = Boolean(el.ttsBgmToggle && el.ttsBgmToggle.checked);
+    if (el.ttsBgmBody) el.ttsBgmBody.hidden = !enabled;
+    const hasSelectedTrack = Boolean(el.ttsBgmSelect && el.ttsBgmSelect.value);
+    if (el.ttsBgmPreviewTrackBtn) el.ttsBgmPreviewTrackBtn.hidden = !enabled || !hasSelectedTrack;
+  }
+
+  function readBgmPayloadFromDialog() {
+    const enabled = Boolean(el.ttsBgmToggle && el.ttsBgmToggle.checked);
+    const bgmId = el.ttsBgmSelect ? el.ttsBgmSelect.value : '';
+    if (!enabled || !bgmId) return { enabled: false, bgmId: '' };
+    return {
+      enabled: true,
+      bgmId,
+      volume: Math.max(0.05, Math.min(0.6, (Number(el.ttsBgmVolumeRange ? el.ttsBgmVolumeRange.value : 18) || 18) / 100)),
+      ducking: el.ttsBgmDuckingToggle ? el.ttsBgmDuckingToggle.checked : true,
+      loop: el.ttsBgmLoopToggle ? el.ttsBgmLoopToggle.checked : true,
+      introSec: Number(el.ttsBgmIntroSelect ? el.ttsBgmIntroSelect.value : 0.5) || 0,
+      outroSec: Number(el.ttsBgmOutroSelect ? el.ttsBgmOutroSelect.value : 2.0) || 0,
+      fadeInSec: Number(el.ttsBgmFadeInSelect ? el.ttsBgmFadeInSelect.value : 1.5) || 0,
+      fadeOutSec: Number(el.ttsBgmFadeOutSelect ? el.ttsBgmFadeOutSelect.value : 2.5) || 0,
+    };
+  }
+
+  function markTtsMixDirty() {
+    const hasDry = Boolean(ttsDialogState.lastFull && ttsDialogState.lastFull.dryTempPath);
+    ttsDialogState.mixDirty = hasDry;
+    if (el.ttsRemixBtn) el.ttsRemixBtn.hidden = !hasDry;
+  }
+
+  function cleanTextForTtsPreview(rawText, stripMeta) {
+    let text = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (stripMeta) {
+      text = text
+        .replace(/^\s*\d+\s*\n\s*\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}[^\n]*\n?/gm, '')
+        .replace(/^\s*\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}[^\n]*$/gm, '')
+        .replace(/(?:\[|\()\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:\]|\))\s*/g, '')
+        .replace(/```[^\n]*\n([\s\S]*?)```/g, '$1')
+        .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+        .replace(/^\s{0,3}>\s?/gm, '')
+        .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+        .replace(/^\s*[-*+]\s+/gm, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/~~([^~]+)~~/g, '$1')
+        .replace(/`([^`]+)`/g, '$1');
+    }
+    return text
+      .split(/\n{2,}/)
+      .map((p) => p.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n'))
+      .filter(Boolean)
+      .join('\n\n')
+      .trim();
+  }
+
+  function updateTtsStats() {
+    if (!el.ttsStatsText || !el.ttsTextInput) return;
+    const raw = el.ttsTextInput.value || '';
+    const chars = raw.replace(/\s/g, '').length;
+    const speed = Number(el.ttsSpeedRange ? el.ttsSpeedRange.value : 1) || 1;
+    const estSec = chars > 0 ? Math.max(1, Math.round(chars / (3.8 * speed))) : 0;
+    const estLabel = estSec > 0 ? ` · 预计约 ${formatSecBrief(estSec)}` : '';
+    el.ttsStatsText.textContent = `共 ${chars} 字${estLabel}`;
+  }
+
+  function renderTtsDialogError(text, actions = []) {
+    if (!el.ttsErrorNotice || !el.ttsErrorText || !el.ttsErrorActions) return;
+    if (!text) {
+      el.ttsErrorNotice.hidden = true;
+      el.ttsErrorText.textContent = '';
+      el.ttsErrorActions.replaceChildren();
+      return;
+    }
+    el.ttsErrorText.textContent = text;
+    const frag = document.createDocumentFragment();
+    for (const act of actions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = act.primary ? 'btn btn-primary btn-small' : 'btn btn-small';
+      btn.textContent = act.label;
+      btn.addEventListener('click', act.run);
+      frag.append(btn);
+    }
+    el.ttsErrorActions.replaceChildren(frag);
+    el.ttsErrorNotice.hidden = false;
+  }
+
+  function populateTtsVoiceSelect() {
+    if (!el.ttsVoiceSelect) return;
+    const cfg = getTtsSettings();
+    const voices = Array.isArray(cfg.voices) ? cfg.voices : [];
+    const prev = el.ttsVoiceSelect.value;
+    const frag = document.createDocumentFragment();
+    for (const v of voices) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = cfg.defaultVoiceId === v.id ? `${v.name}（默认）` : v.name;
+      frag.append(opt);
+    }
+    const fallbackOpt = document.createElement('option');
+    fallbackOpt.value = '';
+    fallbackOpt.textContent = voices.length ? 'Fish Audio 官方默认音色' : 'Fish Audio 官方默认音色（可去设置添加克隆音色）';
+    frag.append(fallbackOpt);
+    el.ttsVoiceSelect.replaceChildren(frag);
+    if (prev && voices.some((v) => v.id === prev)) {
+      el.ttsVoiceSelect.value = prev;
+    } else if (cfg.defaultVoiceId && voices.some((v) => v.id === cfg.defaultVoiceId)) {
+      el.ttsVoiceSelect.value = cfg.defaultVoiceId;
+    } else if (voices[0]) {
+      el.ttsVoiceSelect.value = voices[0].id;
+    } else {
+      el.ttsVoiceSelect.value = '';
+    }
+  }
+
+  function getTtsRawSourceText(source) {
+    if (source === 'ai') return aiCtrl.getGeneratedText();
+    if (source === 'selection') return ttsDialogState.selectionText || '';
+    return state.buffers[state.tab] || (el.editor ? el.editor.textContent : '') || '';
+  }
+
+  function syncTtsTextFromSource() {
+    const raw = getTtsRawSourceText(ttsDialogState.source);
+    const shouldClean = el.ttsCleanToggle ? el.ttsCleanToggle.checked : true;
+    if (el.ttsTextInput) el.ttsTextInput.value = cleanTextForTtsPreview(raw, shouldClean);
+    updateTtsStats();
+  }
+
+  function setTtsBusy(busy, text = '准备合成…', pct = 0) {
+    ttsDialogState.running = busy;
+    if (el.ttsProgressWrap) el.ttsProgressWrap.hidden = !busy;
+    if (el.ttsProgressText && busy) el.ttsProgressText.textContent = text;
+    if (el.ttsProgressFill) el.ttsProgressFill.style.width = busy ? `${pct}%` : '0%';
+    if (el.ttsPreviewBtn) el.ttsPreviewBtn.disabled = busy;
+    if (el.ttsGenerateBtn) el.ttsGenerateBtn.disabled = busy;
+    if (el.ttsRemixBtn) el.ttsRemixBtn.disabled = busy;
+    if (el.ttsSaveAudioBtn) el.ttsSaveAudioBtn.disabled = busy || !ttsDialogState.lastFull;
+  }
+
+  function openTtsDialog(preferredSource = 'editor') {
+    if (!el.ttsDialog) return;
+    let selectionText = '';
+    try {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && el.editor && el.editor.contains(sel.anchorNode)) {
+        selectionText = String(sel.toString() || '').trim();
+      }
+    } catch {
+      selectionText = '';
+    }
+    const aiText = aiCtrl.getGeneratedText();
+    let targetSource = preferredSource;
+    if (targetSource === 'ai' && !aiText) targetSource = 'editor';
+    if (targetSource === 'selection' && !selectionText) targetSource = 'editor';
+
+    ttsDialogState = {
+      source: targetSource,
+      selectionText,
+      running: false,
+      lastFull: null,
+      mixDirty: false,
+    };
+
+    for (const btn of el.ttsSourceButtons) {
+      const src = btn.dataset.ttsSource;
+      const disabled = (src === 'ai' && !aiText) || (src === 'selection' && !selectionText);
+      btn.disabled = disabled;
+      const active = src === targetSource;
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+
+    const cfg = getTtsSettings();
+    populateTtsVoiceSelect();
+    populateTtsBgmSelect();
+    const selectedVoice = (cfg.voices || []).find((v) => v.id === (el.ttsVoiceSelect && el.ttsVoiceSelect.value));
+    const initSpeed = (selectedVoice && selectedVoice.speed) || cfg.speed || 1.0;
+    if (el.ttsSpeedRange) el.ttsSpeedRange.value = String(initSpeed);
+    if (el.ttsSpeedVal) el.ttsSpeedVal.textContent = `${Number(initSpeed).toFixed(2)}x`;
+    if (el.ttsPauseSelect) el.ttsPauseSelect.value = String(cfg.paragraphPauseSec ?? 0.4);
+    if (el.ttsFormatSelect) el.ttsFormatSelect.value = cfg.format || 'mp3';
+
+    const hasBgmLib = Array.isArray(cfg.bgmLibrary) && cfg.bgmLibrary.length > 0;
+    if (el.ttsBgmToggle) el.ttsBgmToggle.checked = Boolean(cfg.bgmEnabled && hasBgmLib);
+    const volPct = Math.round((Number(cfg.bgmVolume ?? 0.18) || 0.18) * 100);
+    if (el.ttsBgmVolumeRange) el.ttsBgmVolumeRange.value = String(Math.max(5, Math.min(60, volPct)));
+    if (el.ttsBgmVolumeVal) el.ttsBgmVolumeVal.textContent = `${Math.max(5, Math.min(60, volPct))}%`;
+    if (el.ttsBgmDuckingToggle) el.ttsBgmDuckingToggle.checked = cfg.bgmDucking !== false;
+    if (el.ttsBgmLoopToggle) el.ttsBgmLoopToggle.checked = cfg.bgmLoop !== false;
+    if (el.ttsBgmIntroSelect) el.ttsBgmIntroSelect.value = String(cfg.bgmIntroSec ?? 0.5);
+    if (el.ttsBgmOutroSelect) el.ttsBgmOutroSelect.value = String(cfg.bgmOutroSec ?? 2.0);
+    if (el.ttsBgmFadeInSelect) el.ttsBgmFadeInSelect.value = String(cfg.bgmFadeInSec ?? 1.5);
+    if (el.ttsBgmFadeOutSelect) el.ttsBgmFadeOutSelect.value = String(cfg.bgmFadeOutSec ?? 2.5);
+    syncTtsBgmPanelVisibility();
+
+    renderTtsDialogError('');
+    if (el.ttsRemixBtn) el.ttsRemixBtn.hidden = true;
+    if (el.ttsAudioWrap) el.ttsAudioWrap.hidden = true;
+    if (el.ttsAudioPlayer) {
+      el.ttsAudioPlayer.pause();
+      el.ttsAudioPlayer.removeAttribute('src');
+    }
+    setTtsBusy(false);
+    syncTtsTextFromSource();
+
+    if (!cfg.hasApiKey) {
+      renderTtsDialogError('尚未配置 Fish Audio API Key。请先前往「设置 → 语音合成」填写密钥并配置音色。', [
+        {
+          label: '去配置 Fish Audio',
+          primary: true,
+          run: () => {
+            el.ttsDialog.close();
+            openSettings('tts');
+          },
+        },
+      ]);
+    }
+
+    if (!el.ttsDialog.open) el.ttsDialog.showModal();
+  }
+
+  async function runTtsSynthesis({ previewOnly = false } = {}) {
+    if (ttsDialogState.running) return;
+    const cfg = getTtsSettings();
+    if (!cfg.hasApiKey) {
+      renderTtsDialogError('尚未配置 Fish Audio API Key。请先前往「设置 → 语音合成」填写密钥。', [
+        {
+          label: '去配置 Fish Audio',
+          primary: true,
+          run: () => {
+            el.ttsDialog.close();
+            openSettings('tts');
+          },
+        },
+      ]);
+      return;
+    }
+    const text = (el.ttsTextInput ? el.ttsTextInput.value : '').trim();
+    if (!text) {
+      toast('请先输入或同步需要生成语音的文稿内容');
+      return;
+    }
+
+    const bgmPayload = readBgmPayloadFromDialog();
+    if (el.ttsBgmToggle && el.ttsBgmToggle.checked && !bgmPayload.bgmId) {
+      toast('请先导入或选择一首背景音乐，或取消勾选「附加背景音乐」');
+      return;
+    }
+
+    const voiceId = el.ttsVoiceSelect ? el.ttsVoiceSelect.value : '';
+    const speed = Number(el.ttsSpeedRange ? el.ttsSpeedRange.value : 1) || 1;
+    const paragraphPauseSec = Number(el.ttsPauseSelect ? el.ttsPauseSelect.value : 0.4);
+    const format = el.ttsFormatSelect ? el.ttsFormatSelect.value : 'mp3';
+    const stripMeta = el.ttsCleanToggle ? el.ttsCleanToggle.checked : true;
+
+    // 静默记忆本次 BGM 偏好（不阻塞合成）
+    api
+      .ttsSaveConfig({
+        bgmEnabled: bgmPayload.enabled,
+        bgmVolume: bgmPayload.enabled ? bgmPayload.volume : undefined,
+        bgmDucking: bgmPayload.enabled ? bgmPayload.ducking : undefined,
+        bgmLoop: bgmPayload.enabled ? bgmPayload.loop : undefined,
+        bgmIntroSec: bgmPayload.enabled ? bgmPayload.introSec : undefined,
+        bgmOutroSec: bgmPayload.enabled ? bgmPayload.outroSec : undefined,
+        bgmFadeInSec: bgmPayload.enabled ? bgmPayload.fadeInSec : undefined,
+        bgmFadeOutSec: bgmPayload.enabled ? bgmPayload.fadeOutSec : undefined,
+      })
+      .then((r) => {
+        if (r && r.ok && r.settings) state.settings = r.settings;
+      })
+      .catch(() => {});
+
+    renderTtsDialogError('');
+    setTtsBusy(true, previewOnly ? '正在生成试听片段…' : '准备合成完整音频…', 6);
+    try {
+      const reply = await api.ttsSynthesize({
+        text,
+        voiceId,
+        speed,
+        paragraphPauseSec,
+        format,
+        previewOnly,
+        stripTimestamps: stripMeta,
+        stripMarkdown: stripMeta,
+        bgm: bgmPayload,
+      });
+      if (reply && reply.ok) {
+        if (!previewOnly) {
+          ttsDialogState.lastFull = {
+            tempPath: reply.tempPath,
+            dryTempPath: reply.dryTempPath || '',
+            format: reply.format,
+            durationText: reply.durationText,
+            hasBgm: Boolean(reply.hasBgm),
+            voiceName: ((cfg.voices || []).find((v) => v.id === voiceId) || {}).name || '',
+          };
+          ttsDialogState.mixDirty = false;
+          if (el.ttsRemixBtn) el.ttsRemixBtn.hidden = true;
+        }
+        if (el.ttsAudioWrap) el.ttsAudioWrap.hidden = false;
+        if (el.ttsAudioLabel) {
+          el.ttsAudioLabel.textContent = previewOnly
+            ? reply.hasBgm
+              ? '试听片段（含 BGM 混音）'
+              : '试听片段（前 60 字）'
+            : reply.hasBgm
+              ? '完整配音已生成（含 BGM 混音），调整 BGM 可免费重混'
+              : '完整配音已生成，可直接试听、附加 BGM 或保存';
+        }
+        if (el.ttsAudioMeta) {
+          const metaParts = [reply.format ? reply.format.toUpperCase() : '', reply.durationText || '', reply.hasBgm ? '含 BGM' : '纯人声'].filter(Boolean);
+          el.ttsAudioMeta.textContent = metaParts.join(' · ');
+        }
+        if (el.ttsAudioPlayer && reply.mediaUrl) {
+          el.ttsAudioPlayer.src = reply.mediaUrl;
+          el.ttsAudioPlayer.play().catch(() => {});
+        }
+        if (!previewOnly) toast('完整配音音频已生成，点击「保存音频」即可导出');
+      } else if (reply && reply.canceled) {
+        toast('已取消语音合成');
+      } else {
+        const msg = (reply && reply.error && reply.error.message) || '语音合成失败，请检查网络或 Fish Audio 密钥。';
+        const actions =
+          reply && reply.error && reply.error.code === 'TTS_NOT_CONFIGURED'
+            ? [{ label: '去配置 Fish Audio', primary: true, run: () => { el.ttsDialog.close(); openSettings('tts'); } }]
+            : [];
+        renderTtsDialogError(msg, actions);
+      }
+    } finally {
+      setTtsBusy(false);
+    }
+  }
+
+  async function remixCurrentTtsAudio() {
+    if (ttsDialogState.running || !ttsDialogState.lastFull || !ttsDialogState.lastFull.dryTempPath) return;
+    const bgmPayload = readBgmPayloadFromDialog();
+    if (el.ttsBgmToggle && el.ttsBgmToggle.checked && !bgmPayload.bgmId) {
+      toast('请先导入或选择一首背景音乐，或取消勾选「附加背景音乐」');
+      return;
+    }
+    const format = el.ttsFormatSelect ? el.ttsFormatSelect.value : 'mp3';
+    renderTtsDialogError('');
+    setTtsBusy(true, bgmPayload.enabled ? '正在本地混音 BGM（不消耗额度）…' : '正在本地封装纯人声（不消耗额度）…', 35);
+    try {
+      const reply = await api.ttsRemixBgm({
+        dryTempPath: ttsDialogState.lastFull.dryTempPath,
+        format,
+        bgm: bgmPayload,
+      });
+      if (reply && reply.ok) {
+        ttsDialogState.lastFull = {
+          ...ttsDialogState.lastFull,
+          tempPath: reply.tempPath,
+          format: reply.format,
+          durationText: reply.durationText,
+          hasBgm: Boolean(reply.hasBgm),
+        };
+        ttsDialogState.mixDirty = false;
+        if (el.ttsRemixBtn) el.ttsRemixBtn.hidden = true;
+        if (el.ttsAudioWrap) el.ttsAudioWrap.hidden = false;
+        if (el.ttsAudioLabel) {
+          el.ttsAudioLabel.textContent = reply.hasBgm
+            ? '本地重混完成（含 BGM 混音 · 未消耗额度）'
+            : '已切换为纯人声干声（未消耗额度）';
+        }
+        if (el.ttsAudioMeta) {
+          const metaParts = [reply.format ? reply.format.toUpperCase() : '', reply.durationText || '', reply.hasBgm ? '含 BGM' : '纯人声'].filter(Boolean);
+          el.ttsAudioMeta.textContent = metaParts.join(' · ');
+        }
+        if (el.ttsAudioPlayer && reply.mediaUrl) {
+          el.ttsAudioPlayer.src = reply.mediaUrl;
+          el.ttsAudioPlayer.play().catch(() => {});
+        }
+        toast(reply.hasBgm ? 'BGM 重混完成，可试听或保存' : '已切换为纯人声版本');
+      } else if (reply && !reply.canceled) {
+        renderTtsDialogError((reply && reply.error && reply.error.message) || '本地混音失败，请稍后重试。');
+      }
+    } finally {
+      setTtsBusy(false);
+    }
+  }
+
+  function handleTtsProgress(p) {
+    if (!p || !ttsDialogState.running) return;
+    const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
+    let label = '正在合成语音…';
+    if (p.phase === 'synth') {
+      label = p.previewOnly
+        ? '正在合成试听片段…'
+        : p.total > 1
+          ? `正在合成第 ${p.current}/${p.total} 段…`
+          : '正在合成语音…';
+    } else if (p.phase === 'merge') {
+      label = '正在插入段间停顿并拼接人声…';
+    } else if (p.phase === 'mix') {
+      label = '正在混音背景音乐（智能闪避与淡入淡出）…';
+    } else if (p.phase === 'done') {
+      label = '合成完成';
+    }
+    if (el.ttsProgressText) el.ttsProgressText.textContent = label;
+    if (el.ttsProgressFill) el.ttsProgressFill.style.width = `${pct}%`;
   }
 
   function renderSettings() {
@@ -2903,6 +4046,7 @@
     renderStorageSummary();
     renderAccountCards();
     renderAiSettings();
+    renderTtsSettings();
 
     const { whisperReady, ffmpegReady, models } = state.speech;
     const missing = [whisperReady ? '' : '识别程序', ffmpegReady ? '' : '音频解码程序'].filter(Boolean);
@@ -3016,6 +4160,9 @@
     state.storage = snap.storage || state.storage;
     state.platforms = snap.platforms || state.platforms;
     state.version = snap.version || state.version;
+    resetAiTemplateForm();
+    resetTtsVoiceForm();
+    renamingBgmId = '';
     renderSettings();
     switchSettingsTab(tabName);
     if (!el.settingsDialog.open) el.settingsDialog.showModal();
@@ -3790,23 +4937,416 @@
   el.aiTestBtn.addEventListener('click', testAiConfigFromForm);
   el.addCustomTplBtn.addEventListener('click', async () => {
     const name = el.newTplName.value.trim();
+    const hint = el.newTplHint ? el.newTplHint.value.trim() : '';
     const prompt = el.newTplPrompt.value.trim();
     if (!name || !prompt) {
       toast('请填写模板名称与提示词要求');
       return;
     }
-    const prev = (state.settings.ai && state.settings.ai.customTemplates) || [];
-    const nextList = [...prev, { id: `custom-${Date.now()}`, name, hint: '自定义模板', prompt, chunkable: false }];
+    const aiCfg = state.settings.ai || {};
+    if (editingAiTpl && editingAiTpl.isBuiltin) {
+      const prevOverrides = aiCfg.builtinOverrides && typeof aiCfg.builtinOverrides === 'object' ? aiCfg.builtinOverrides : {};
+      const nextOverrides = {
+        ...prevOverrides,
+        [editingAiTpl.id]: { name, hint, prompt },
+      };
+      const reply = await api.aiSaveConfig({ builtinOverrides: nextOverrides });
+      if (reply.ok) {
+        state.settings = reply.settings;
+        resetAiTemplateForm();
+        renderAiTemplateList();
+        aiCtrl.renderTemplates();
+        toast(`已更新预设模板「${name}」`);
+      }
+      return;
+    }
+    const prev = Array.isArray(aiCfg.customTemplates) ? aiCfg.customTemplates : [];
+    let nextList;
+    if (editingAiTpl && !editingAiTpl.isBuiltin) {
+      nextList = prev.map((t) =>
+        t.id === editingAiTpl.id ? { ...t, name, hint: hint || '自定义模板', prompt } : t,
+      );
+    } else {
+      nextList = [...prev, { id: `custom-${Date.now()}`, name, hint: hint || '自定义模板', prompt, chunkable: false }];
+    }
+    const wasEditing = Boolean(editingAiTpl);
     const reply = await api.aiSaveConfig({ customTemplates: nextList });
     if (reply.ok) {
       state.settings = reply.settings;
-      el.newTplName.value = '';
-      el.newTplPrompt.value = '';
-      renderAiSettings();
+      resetAiTemplateForm();
+      renderAiTemplateList();
       aiCtrl.renderTemplates();
-      toast('已添加自定义模板');
+      toast(wasEditing ? `已更新自定义模板「${name}」` : '已添加自定义模板');
     }
   });
+  if (el.cancelEditTplBtn) {
+    el.cancelEditTplBtn.addEventListener('click', () => {
+      resetAiTemplateForm();
+      renderAiTemplateList();
+    });
+  }
+  if (el.resetBuiltinTplBtn) {
+    el.resetBuiltinTplBtn.addEventListener('click', async () => {
+      const reply = await api.aiSaveConfig({ resetBuiltinTemplates: true });
+      if (reply.ok) {
+        state.settings = reply.settings;
+        if (editingAiTpl && editingAiTpl.isBuiltin) resetAiTemplateForm();
+        renderAiTemplateList();
+        aiCtrl.renderTemplates();
+        toast('已恢复全部默认预设模板');
+      }
+    });
+  }
+
+  /* ── 语音合成（Fish Audio TTS）事件绑定 ─────────── */
+
+  if (el.ttsOpenBtn) el.ttsOpenBtn.addEventListener('click', () => openTtsDialog('editor'));
+  if (el.ttsOpenSettingsBtn) {
+    el.ttsOpenSettingsBtn.addEventListener('click', () => {
+      if (el.ttsDialog && el.ttsDialog.open) el.ttsDialog.close();
+      openSettings('tts');
+    });
+  }
+  for (const btn of el.ttsSourceButtons) {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      ttsDialogState.source = btn.dataset.ttsSource || 'editor';
+      for (const b of el.ttsSourceButtons) {
+        const active = b === btn;
+        b.classList.toggle('is-selected', active);
+        b.setAttribute('aria-selected', String(active));
+      }
+      syncTtsTextFromSource();
+    });
+  }
+  if (el.ttsCleanToggle) el.ttsCleanToggle.addEventListener('change', syncTtsTextFromSource);
+  if (el.ttsResetTextBtn) el.ttsResetTextBtn.addEventListener('click', syncTtsTextFromSource);
+  if (el.ttsTextInput) el.ttsTextInput.addEventListener('input', updateTtsStats);
+  if (el.ttsSpeedRange) {
+    el.ttsSpeedRange.addEventListener('input', () => {
+      if (el.ttsSpeedVal) el.ttsSpeedVal.textContent = `${Number(el.ttsSpeedRange.value).toFixed(2)}x`;
+      updateTtsStats();
+    });
+  }
+  if (el.ttsVoiceSelect) {
+    el.ttsVoiceSelect.addEventListener('change', () => {
+      const cfg = getTtsSettings();
+      const chosen = (cfg.voices || []).find((v) => v.id === el.ttsVoiceSelect.value);
+      if (chosen && chosen.speed && el.ttsSpeedRange) {
+        el.ttsSpeedRange.value = String(chosen.speed);
+        if (el.ttsSpeedVal) el.ttsSpeedVal.textContent = `${Number(chosen.speed).toFixed(2)}x`;
+        updateTtsStats();
+      }
+    });
+  }
+  if (el.ttsPreviewBtn) el.ttsPreviewBtn.addEventListener('click', () => runTtsSynthesis({ previewOnly: true }));
+  if (el.ttsGenerateBtn) el.ttsGenerateBtn.addEventListener('click', () => runTtsSynthesis({ previewOnly: false }));
+  if (el.ttsRemixBtn) el.ttsRemixBtn.addEventListener('click', remixCurrentTtsAudio);
+  if (el.ttsCancelBtn) el.ttsCancelBtn.addEventListener('click', () => api.ttsCancel());
+  if (el.ttsBgmToggle) {
+    el.ttsBgmToggle.addEventListener('change', () => {
+      syncTtsBgmPanelVisibility();
+      markTtsMixDirty();
+    });
+  }
+  if (el.ttsBgmSelect) {
+    el.ttsBgmSelect.addEventListener('change', () => {
+      syncTtsBgmPanelVisibility();
+      markTtsMixDirty();
+    });
+  }
+  if (el.ttsBgmVolumeRange) {
+    el.ttsBgmVolumeRange.addEventListener('input', () => {
+      if (el.ttsBgmVolumeVal) el.ttsBgmVolumeVal.textContent = `${el.ttsBgmVolumeRange.value}%`;
+      markTtsMixDirty();
+    });
+  }
+  for (const bgmCtrl of [
+    el.ttsBgmDuckingToggle,
+    el.ttsBgmLoopToggle,
+    el.ttsBgmIntroSelect,
+    el.ttsBgmOutroSelect,
+    el.ttsBgmFadeInSelect,
+    el.ttsBgmFadeOutSelect,
+    el.ttsFormatSelect,
+  ]) {
+    if (bgmCtrl) bgmCtrl.addEventListener('change', markTtsMixDirty);
+  }
+  if (el.ttsBgmQuickImportBtn) {
+    el.ttsBgmQuickImportBtn.addEventListener('click', () => importBgmFiles({ selectInDialog: true }));
+  }
+  if (el.ttsBgmPreviewTrackBtn) {
+    el.ttsBgmPreviewTrackBtn.addEventListener('click', () => {
+      const id = el.ttsBgmSelect ? el.ttsBgmSelect.value : '';
+      if (id) previewBgmTrack(id, 'dialog');
+    });
+  }
+  if (el.ttsImportBgmBtn) {
+    el.ttsImportBgmBtn.addEventListener('click', () => importBgmFiles({ selectInDialog: false }));
+  }
+  if (el.ttsSaveAudioBtn) {
+    el.ttsSaveAudioBtn.addEventListener('click', async () => {
+      if (!ttsDialogState.lastFull) return;
+      if (ttsDialogState.mixDirty && ttsDialogState.lastFull.dryTempPath) {
+        await remixCurrentTtsAudio();
+        if (ttsDialogState.mixDirty || !ttsDialogState.lastFull) return;
+      }
+      const title = (state.result && state.result.video && state.result.video.title) || '文稿';
+      const reply = await api.ttsSaveAudio({
+        tempPath: ttsDialogState.lastFull.tempPath,
+        format: ttsDialogState.lastFull.format,
+        title,
+        voiceName: ttsDialogState.lastFull.voiceName,
+        hasBgm: Boolean(ttsDialogState.lastFull.hasBgm),
+      });
+      if (reply && reply.ok) {
+        toast(`配音已保存：${reply.filePath}`, { label: '在文件夹中显示', run: () => api.showInFolder(reply.filePath) });
+      } else if (reply && !reply.canceled) {
+        toast((reply.error && reply.error.message) || '保存音频失败', null, { isError: true });
+      }
+    });
+  }
+  if (el.ttsDialog) {
+    el.ttsDialog.addEventListener('close', () => {
+      if (el.ttsDialog.open) return;
+      if (el.ttsAudioPlayer) el.ttsAudioPlayer.pause();
+      if (ttsDialogState.running) api.ttsCancel();
+    });
+  }
+
+  async function saveTtsConfigFromForm() {
+    const patch = {
+      baseUrl: (el.ttsBaseUrlInput ? el.ttsBaseUrlInput.value.trim() : '') || 'https://api.fish.audio',
+      model: resolveSelectedTtsModelFromForm(),
+      format: el.ttsDefaultFormatSelect ? el.ttsDefaultFormatSelect.value : 'mp3',
+      speed: Number(el.ttsDefaultSpeedSelect ? el.ttsDefaultSpeedSelect.value : 1) || 1,
+      paragraphPauseSec: Number(el.ttsDefaultPauseSelect ? el.ttsDefaultPauseSelect.value : 0.4),
+    };
+    const keyVal = el.ttsApiKeyInput ? el.ttsApiKeyInput.value.trim() : '';
+    if (keyVal) patch.apiKey = keyVal;
+    const reply = await api.ttsSaveConfig(patch);
+    if (reply.ok) {
+      state.settings = reply.settings;
+      if (el.ttsApiKeyInput) el.ttsApiKeyInput.value = '';
+      renderTtsSettings();
+    }
+    return reply;
+  }
+
+  async function testTtsConfigFromForm() {
+    if (!el.ttsTestStatus) return;
+    el.ttsTestStatus.textContent = '正在测试 Fish Audio 连接…';
+    el.ttsTestStatus.classList.remove('is-ok', 'is-err');
+    const reply = await api.ttsTest({
+      baseUrl: (el.ttsBaseUrlInput ? el.ttsBaseUrlInput.value.trim() : '') || 'https://api.fish.audio',
+      apiKey: el.ttsApiKeyInput ? el.ttsApiKeyInput.value.trim() : '',
+    });
+    if (reply.ok) {
+      el.ttsTestStatus.textContent = reply.message || '连接成功';
+      el.ttsTestStatus.classList.add('is-ok');
+    } else {
+      el.ttsTestStatus.textContent = (reply.error && reply.error.message) || '连接失败';
+      el.ttsTestStatus.classList.add('is-err');
+    }
+  }
+
+  if (el.ttsModelSelect) {
+    el.ttsModelSelect.addEventListener('change', () => {
+      if (el.ttsCustomModelInput) {
+        el.ttsCustomModelInput.hidden = el.ttsModelSelect.value !== 'custom';
+        if (!el.ttsCustomModelInput.hidden) el.ttsCustomModelInput.focus();
+      }
+    });
+  }
+  if (el.ttsClearKeyBtn) {
+    el.ttsClearKeyBtn.addEventListener('click', async () => {
+      const reply = await api.ttsSaveConfig({ clearApiKey: true });
+      if (reply.ok) {
+        state.settings = reply.settings;
+        renderTtsSettings();
+        toast('已清除 Fish Audio API Key');
+      }
+    });
+  }
+  if (el.ttsSaveAndTestBtn) {
+    el.ttsSaveAndTestBtn.addEventListener('click', async () => {
+      const saved = await saveTtsConfigFromForm();
+      if (saved.ok) await testTtsConfigFromForm();
+    });
+  }
+  if (el.ttsSaveBtn) {
+    el.ttsSaveBtn.addEventListener('click', async () => {
+      const reply = await saveTtsConfigFromForm();
+      if (reply.ok) {
+        if (el.ttsTestStatus) {
+          el.ttsTestStatus.textContent = '配置已保存';
+          el.ttsTestStatus.classList.add('is-ok');
+        }
+        toast('语音合成配置已保存');
+      }
+    });
+  }
+  if (el.ttsTestBtn) el.ttsTestBtn.addEventListener('click', testTtsConfigFromForm);
+
+  async function fetchRemoteFishVoices() {
+    if (!el.ttsImportStatus || !el.ttsImportList) return;
+    const query = el.ttsImportSearchInput ? el.ttsImportSearchInput.value.trim() : '';
+    el.ttsImportStatus.textContent = query ? `正在搜索「${query}」相关音色…` : '正在拉取您的 Fish Audio 音色列表…';
+    el.ttsImportList.replaceChildren();
+    const reply = await api.ttsListFishModels({
+      baseUrl: el.ttsBaseUrlInput ? el.ttsBaseUrlInput.value.trim() : '',
+      apiKey: el.ttsApiKeyInput ? el.ttsApiKeyInput.value.trim() : '',
+      selfOnly: !query,
+      query,
+      pageSize: 20,
+    });
+    if (!reply.ok) {
+      el.ttsImportStatus.textContent = (reply.error && reply.error.message) || '拉取失败';
+      return;
+    }
+    const items = Array.isArray(reply.models) ? reply.models : [];
+    if (!items.length) {
+      el.ttsImportStatus.textContent = query
+        ? '未搜索到匹配的公开音色，可换个关键词重试。'
+        : '当前账号下暂无自建音色。可以输入关键词搜索 Fish Audio 公共音色，或直接手动粘贴 Reference ID。';
+      return;
+    }
+    el.ttsImportStatus.textContent = `找到 ${items.length} 个音色，点击「添加」存入本地音色库：`;
+    const frag = document.createDocumentFragment();
+    for (const m of items) {
+      const row = document.createElement('div');
+      row.className = 'custom-tpl-item';
+      const main = document.createElement('div');
+      main.className = 'custom-tpl-main';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'custom-tpl-name';
+      nameEl.textContent = m.name;
+      const summaryEl = document.createElement('span');
+      summaryEl.className = 'custom-tpl-summary';
+      summaryEl.textContent = [m.description, `ID: ${m.referenceId}`].filter(Boolean).join(' · ');
+      main.append(nameEl, summaryEl);
+
+      const curVoices = getTtsSettings().voices || [];
+      const exists = curVoices.some((v) => v.referenceId === m.referenceId);
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'btn btn-small';
+      addBtn.textContent = exists ? '已添加' : '添加';
+      addBtn.disabled = exists;
+      addBtn.addEventListener('click', async () => {
+        const latestVoices = getTtsSettings().voices || [];
+        if (latestVoices.some((v) => v.referenceId === m.referenceId)) return;
+        const newVoice = {
+          id: `voice-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+          name: m.name,
+          referenceId: m.referenceId,
+          note: m.description || '',
+          speed: null,
+        };
+        const patch = { voices: [...latestVoices, newVoice] };
+        if (!latestVoices.length) patch.defaultVoiceId = newVoice.id;
+        const saved = await api.ttsSaveConfig(patch);
+        if (saved.ok) {
+          state.settings = saved.settings;
+          addBtn.textContent = '已添加';
+          addBtn.disabled = true;
+          renderTtsVoiceList();
+          toast(`已导入音色「${m.name}」`);
+        }
+      });
+      row.append(main, addBtn);
+      frag.append(row);
+    }
+    el.ttsImportList.replaceChildren(frag);
+  }
+
+  if (el.ttsImportModelsBtn && el.ttsImportPanel) {
+    el.ttsImportModelsBtn.addEventListener('click', () => {
+      el.ttsImportPanel.hidden = false;
+      fetchRemoteFishVoices();
+    });
+  }
+  if (el.ttsImportFetchBtn) el.ttsImportFetchBtn.addEventListener('click', fetchRemoteFishVoices);
+  if (el.ttsImportSearchInput) {
+    el.ttsImportSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        fetchRemoteFishVoices();
+      }
+    });
+  }
+  if (el.ttsImportCloseBtn && el.ttsImportPanel) {
+    el.ttsImportCloseBtn.addEventListener('click', () => {
+      el.ttsImportPanel.hidden = true;
+    });
+  }
+  if (el.ttsVoicePreviewCloseBtn && el.ttsVoicePreviewWrap) {
+    el.ttsVoicePreviewCloseBtn.addEventListener('click', () => {
+      if (el.ttsVoicePreviewAudio) el.ttsVoicePreviewAudio.pause();
+      el.ttsVoicePreviewWrap.hidden = true;
+    });
+  }
+  if (el.ttsSaveVoiceBtn) {
+    el.ttsSaveVoiceBtn.addEventListener('click', async () => {
+      const name = el.ttsVoiceNameInput ? el.ttsVoiceNameInput.value.trim() : '';
+      const referenceId = el.ttsVoiceRefInput ? el.ttsVoiceRefInput.value.trim() : '';
+      const note = el.ttsVoiceNoteInput ? el.ttsVoiceNoteInput.value.trim() : '';
+      const rawSpeed = el.ttsVoiceSpeedInput ? el.ttsVoiceSpeedInput.value.trim() : '';
+      if (!name) {
+        toast('请填写音色名称');
+        if (el.ttsVoiceNameInput) el.ttsVoiceNameInput.focus();
+        return;
+      }
+      const speedVal = rawSpeed ? Number(rawSpeed) : null;
+      if (rawSpeed && (!Number.isFinite(speedVal) || speedVal < 0.5 || speedVal > 2.0)) {
+        toast('专属语速范围需在 0.5 ~ 2.0 之间');
+        return;
+      }
+      const cfg = getTtsSettings();
+      const prevVoices = Array.isArray(cfg.voices) ? cfg.voices : [];
+      let nextVoices;
+      const patch = {};
+      if (editingVoiceId) {
+        nextVoices = prevVoices.map((v) =>
+          v.id === editingVoiceId ? { ...v, name, referenceId, note, speed: speedVal } : v,
+        );
+      } else {
+        const created = {
+          id: `voice-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+          name,
+          referenceId,
+          note,
+          speed: speedVal,
+        };
+        nextVoices = [...prevVoices, created];
+        if (!prevVoices.length) patch.defaultVoiceId = created.id;
+      }
+      patch.voices = nextVoices;
+      const wasEditing = Boolean(editingVoiceId);
+      const reply = await api.ttsSaveConfig(patch);
+      if (reply.ok) {
+        state.settings = reply.settings;
+        resetTtsVoiceForm();
+        renderTtsVoiceList();
+        toast(wasEditing ? `已更新音色「${name}」` : `已添加音色「${name}」`);
+      }
+    });
+  }
+  if (el.ttsCancelVoiceEditBtn) {
+    el.ttsCancelVoiceEditBtn.addEventListener('click', () => {
+      resetTtsVoiceForm();
+      renderTtsVoiceList();
+    });
+  }
+  if (el.settingsDialog) {
+    el.settingsDialog.addEventListener('close', () => {
+      if (el.settingsDialog.open) return;
+      resetAiTemplateForm();
+      resetTtsVoiceForm();
+      renamingBgmId = '';
+      if (el.ttsVoicePreviewAudio) el.ttsVoicePreviewAudio.pause();
+    });
+  }
 
   /* ── 拖放本地音视频文件（支持单文件弹窗 / 多文件批量队列） */
 
@@ -3887,6 +5427,7 @@
   api.onQueueChanged((snap) => queueCtrl.update(snap));
   api.onMediaProgress((p) => handleAudioDownloadProgress(p));
   api.onAiChunk((ev) => aiCtrl.handleChunk(ev));
+  api.onTtsProgress((p) => handleTtsProgress(p));
   api.onHistoryChanged((list) => {
     state.history = Array.isArray(list) ? list : [];
     renderHistory();
@@ -3984,6 +5525,7 @@
     state.platforms = snapshot.platforms || state.platforms;
     state.aiPresets = snapshot.aiPresets || {};
     state.aiTemplates = snapshot.aiTemplates || [];
+    state.ttsModels = snapshot.ttsModels || [];
     state.history = Array.isArray(snapshot.history) ? snapshot.history : [];
     applyTheme();
     applyFontSize();

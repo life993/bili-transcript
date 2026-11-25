@@ -18,7 +18,32 @@ const DEFAULT_AI_SETTINGS = Object.freeze({
   concurrency: 3,
   apiKeyEncrypted: '',
   apiKeyMasked: '',
+  builtinOverrides: {},
+  hiddenBuiltinIds: [],
   customTemplates: [],
+});
+
+const DEFAULT_TTS_SETTINGS = Object.freeze({
+  provider: 'fish',
+  baseUrl: 'https://api.fish.audio',
+  model: 's2.1-pro',
+  apiKeyEncrypted: '',
+  apiKeyMasked: '',
+  defaultVoiceId: '',
+  speed: 1.0,
+  paragraphPauseSec: 0.4,
+  format: 'mp3',
+  voices: [],
+  bgmEnabled: false,
+  defaultBgmId: '',
+  bgmVolume: 0.18,
+  bgmDucking: true,
+  bgmLoop: true,
+  bgmFadeInSec: 1.5,
+  bgmFadeOutSec: 2.5,
+  bgmIntroSec: 0.5,
+  bgmOutroSec: 2.0,
+  bgmLibrary: [],
 });
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -50,6 +75,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   aiPanelRatio: 0.44,
   // 可选 AI 后处理配置（默认关闭）
   ai: DEFAULT_AI_SETTINGS,
+  // 可选语音合成（Fish Audio TTS）配置
+  tts: DEFAULT_TTS_SETTINGS,
 });
 
 function getDataDir() {
@@ -69,6 +96,7 @@ function getPaths(dataDir = getDataDir()) {
     settings: path.join(dataDir, 'settings.json'),
     history: path.join(dataDir, 'history.json'),
     modelsDir: path.join(dataDir, 'models'),
+    bgmDir: path.join(dataDir, 'bgm'),
     tmpDir: path.join(dataDir, 'tmp'),
   };
 }
@@ -119,9 +147,10 @@ function loadSettings(dataDir = getDataDir()) {
       ...DEFAULT_SETTINGS,
       ...obj,
       ai: { ...DEFAULT_AI_SETTINGS, ...(obj.ai && typeof obj.ai === 'object' ? obj.ai : {}) },
+      tts: { ...DEFAULT_TTS_SETTINGS, ...(obj.tts && typeof obj.tts === 'object' ? obj.tts : {}) },
     };
   } catch {
-    return { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_AI_SETTINGS } };
+    return { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_AI_SETTINGS }, tts: { ...DEFAULT_TTS_SETTINGS } };
   }
 }
 
@@ -132,6 +161,7 @@ function saveSettings(patch, dataDir = getDataDir()) {
     ...prev,
     ...patch,
     ai: patch && patch.ai && typeof patch.ai === 'object' ? { ...prev.ai, ...patch.ai } : prev.ai,
+    tts: patch && patch.tts && typeof patch.tts === 'object' ? { ...prev.tts, ...patch.tts } : prev.tts,
   };
   atomicWriteFileSync(file, JSON.stringify(next, null, 2), { dirMode: 0o700, mode: 0o600 });
   return next;
@@ -141,6 +171,7 @@ module.exports = {
   APP_DIR_NAME,
   DEFAULT_SETTINGS,
   DEFAULT_AI_SETTINGS,
+  DEFAULT_TTS_SETTINGS,
   getDataDir,
   getPaths,
   getExeExt,

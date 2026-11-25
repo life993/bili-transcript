@@ -17,6 +17,7 @@ const updater = require('./lib/updater');
 const mediaProtocol = require('./lib/mediaProtocol');
 const platformSession = require('./lib/platformSession');
 const ai = require('./lib/ai');
+const tts = require('./lib/tts');
 const { TaskQueue } = require('./lib/queue');
 const { buildTranscript } = require('./lib/transcript');
 const { CookieJar } = require('./lib/cookieJar');
@@ -25,7 +26,7 @@ const { HistoryStore } = require('./lib/history');
 const { extractFromInput, extractLocalMedia, ExtractError, toUserError } = require('./lib/extract');
 const { isAllowedHost, isAbortError } = require('./lib/safeFetch');
 const { sanitizeFilename } = require('./lib/util');
-const { atomicWriteFile } = require('./lib/fsUtil');
+const { atomicWriteFile, renameWithRetry } = require('./lib/fsUtil');
 
 // 登录凭证、设置、模型、历史记录沿用原数据目录，升级版本无缝继承
 app.setPath('userData', store.getDataDir());
@@ -161,6 +162,7 @@ function decryptApiKey(stored) {
 /** 返回对渲染层安全的设置副本（剥离加密密文，仅保留脱敏展示与标志位）。 */
 function sanitizeSettingsForUi(settings) {
   const aiCfg = settings.ai || {};
+  const ttsCfg = settings.tts || {};
   return {
     ...settings,
     ai: {
@@ -172,7 +174,34 @@ function sanitizeSettingsForUi(settings) {
       concurrency: Number.isInteger(aiCfg.concurrency) ? Math.max(1, Math.min(3, aiCfg.concurrency)) : 3,
       hasApiKey: Boolean(aiCfg.apiKeyEncrypted),
       apiKeyMasked: aiCfg.apiKeyMasked || '',
+      builtinOverrides: aiCfg.builtinOverrides && typeof aiCfg.builtinOverrides === 'object' ? aiCfg.builtinOverrides : {},
+      hiddenBuiltinIds: Array.isArray(aiCfg.hiddenBuiltinIds) ? aiCfg.hiddenBuiltinIds : [],
       customTemplates: Array.isArray(aiCfg.customTemplates) ? aiCfg.customTemplates : [],
+    },
+    tts: {
+      provider: 'fish',
+      baseUrl: ttsCfg.baseUrl || tts.FISH_DEFAULT_BASE_URL,
+      model: ttsCfg.model || 's2.1-pro',
+      hasApiKey: Boolean(ttsCfg.apiKeyEncrypted),
+      apiKeyMasked: ttsCfg.apiKeyMasked || '',
+      defaultVoiceId: typeof ttsCfg.defaultVoiceId === 'string' ? ttsCfg.defaultVoiceId : '',
+      speed: tts.clampSpeed(ttsCfg.speed ?? 1.0),
+      paragraphPauseSec: tts.clampPauseSec(ttsCfg.paragraphPauseSec ?? 0.4),
+      format: tts.normalizeFormat(ttsCfg.format || 'mp3'),
+      voices: Array.isArray(ttsCfg.voices) ? ttsCfg.voices : [],
+      bgmEnabled: Boolean(ttsCfg.bgmEnabled),
+      defaultBgmId: typeof ttsCfg.defaultBgmId === 'string' ? ttsCfg.defaultBgmId : '',
+      bgmVolume: tts.clampBgmVolume(ttsCfg.bgmVolume ?? 0.18),
+      bgmDucking: ttsCfg.bgmDucking !== false,
+      bgmLoop: ttsCfg.bgmLoop !== false,
+      bgmFadeInSec: tts.clampFadeSec(ttsCfg.bgmFadeInSec ?? 1.5, 1.5),
+      bgmFadeOutSec: tts.clampFadeSec(ttsCfg.bgmFadeOutSec ?? 2.5, 2.5),
+      bgmIntroSec: tts.clampPadSec(ttsCfg.bgmIntroSec ?? 0.5, 0.5),
+      bgmOutroSec: tts.clampPadSec(ttsCfg.bgmOutroSec ?? 2.0, 2.0),
+      bgmLibrary: (Array.isArray(ttsCfg.bgmLibrary) ? ttsCfg.bgmLibrary : []).map((item) => ({
+        ...item,
+        durationText: item.durationText || video.formatDuration(item.durationSec || 0),
+      })),
     },
   };
 }
@@ -212,6 +241,7 @@ function createApp() {
   let loginAbort = null;
   let audioExtractAbort = null;
   let aiAbort = null;
+  let ttsAbort = null;
   let saveBoundsTimer = null;
   const activeDownloads = new Map();
 
@@ -432,6 +462,7 @@ function createApp() {
       languages: asr.LANGUAGES,
       aiPresets: ai.AI_PRESETS,
       aiTemplates: ai.BUILTIN_TEMPLATES,
+      ttsModels: tts.FISH_MODELS,
       speech: {
         whisperReady: Boolean(whisperPath),
         ffmpegReady: Boolean(ffmpegPath),
@@ -1493,14 +1524,40 @@ function createApp() {
       nextAi.apiKeyEncrypted = '';
       nextAi.apiKeyMasked = '';
     }
+    const builtinIdSet = new Set(ai.BUILTIN_TEMPLATES.map((t) => t.id));
+    if (patch.resetBuiltinTemplates === true) {
+      nextAi.builtinOverrides = {};
+      nextAi.hiddenBuiltinIds = [];
+    } else {
+      if (patch.builtinOverrides && typeof patch.builtinOverrides === 'object' && !Array.isArray(patch.builtinOverrides)) {
+        const cleanedOverrides = {};
+        for (const [id, ov] of Object.entries(patch.builtinOverrides)) {
+          if (!builtinIdSet.has(id) || !ov || typeof ov !== 'object') continue;
+          const name = typeof ov.name === 'string' ? ov.name.trim().slice(0, 30) : '';
+          const prompt = typeof ov.prompt === 'string' ? ov.prompt.trim().slice(0, 4000) : '';
+          if (!name || !prompt) continue;
+          const entry = {
+            name,
+            hint: typeof ov.hint === 'string' ? ov.hint.trim().slice(0, 80) : '',
+            prompt,
+          };
+          if (typeof ov.chunkable === 'boolean') entry.chunkable = ov.chunkable;
+          cleanedOverrides[id] = entry;
+        }
+        nextAi.builtinOverrides = cleanedOverrides;
+      }
+      if (Array.isArray(patch.hiddenBuiltinIds)) {
+        nextAi.hiddenBuiltinIds = [...new Set(patch.hiddenBuiltinIds.map(String).filter((id) => builtinIdSet.has(id)))];
+      }
+    }
     if (Array.isArray(patch.customTemplates)) {
       nextAi.customTemplates = patch.customTemplates
         .filter((t) => t && typeof t.name === 'string' && typeof t.prompt === 'string' && t.name.trim() && t.prompt.trim())
-        .slice(0, 20)
+        .slice(0, 30)
         .map((t) => ({
           id: String(t.id || `custom-${Date.now()}`).slice(0, 64),
           name: t.name.trim().slice(0, 30),
-          hint: String(t.hint || '自定义模板').trim().slice(0, 60),
+          hint: String(t.hint || '自定义模板').trim().slice(0, 80),
           prompt: t.prompt.trim().slice(0, 4000),
           chunkable: t.chunkable !== false,
         }));
@@ -1549,8 +1606,8 @@ function createApp() {
       return { ok: false, error: { code: 'AI_NOT_CONFIGURED', message: '请先在「设置 → AI 智能整理」中填写 API Key（或切换为免费本地 Ollama）。' } };
     }
 
-    const allTemplates = [...ai.BUILTIN_TEMPLATES, ...(aiCfg.customTemplates || [])];
-    const template = allTemplates.find((t) => t.id === payload.templateId) || ai.BUILTIN_TEMPLATES[0];
+    const allTemplates = ai.resolveEffectiveTemplates(aiCfg);
+    const template = allTemplates.find((t) => t.id === payload.templateId) || allTemplates[0] || ai.BUILTIN_TEMPLATES[0];
     const runId = String(payload.runId || Date.now());
     const targetHistoryId = typeof payload.historyId === 'string' && payload.historyId ? payload.historyId : currentHistoryId;
 
@@ -1586,6 +1643,467 @@ function createApp() {
 
   ipcMain.handle('ai:cancel', () => {
     if (aiAbort) aiAbort.abort();
+    return { ok: true };
+  });
+
+  // 语音合成（Fish Audio TTS）
+  ipcMain.handle('tts:saveConfig', (_event, patch = {}) => {
+    const prev = store.loadSettings();
+    const nextTts = { ...prev.tts };
+    if (typeof patch.baseUrl === 'string') {
+      const trimmed = patch.baseUrl.trim().slice(0, 300);
+      nextTts.baseUrl = trimmed || tts.FISH_DEFAULT_BASE_URL;
+    }
+    if (typeof patch.model === 'string') {
+      const trimmed = patch.model.trim().slice(0, 80);
+      if (trimmed) nextTts.model = trimmed;
+    }
+    if (typeof patch.defaultVoiceId === 'string') {
+      nextTts.defaultVoiceId = patch.defaultVoiceId.trim().slice(0, 64);
+    }
+    if (patch.speed !== undefined) nextTts.speed = tts.clampSpeed(patch.speed);
+    if (patch.paragraphPauseSec !== undefined) nextTts.paragraphPauseSec = tts.clampPauseSec(patch.paragraphPauseSec);
+    if (typeof patch.format === 'string') nextTts.format = tts.normalizeFormat(patch.format);
+    if (typeof patch.apiKey === 'string') {
+      const trimmed = patch.apiKey.trim();
+      if (trimmed) {
+        nextTts.apiKeyEncrypted = encryptApiKey(trimmed);
+        nextTts.apiKeyMasked = ai.maskApiKey(trimmed);
+      }
+    }
+    if (patch.clearApiKey === true) {
+      nextTts.apiKeyEncrypted = '';
+      nextTts.apiKeyMasked = '';
+    }
+    if (Array.isArray(patch.voices)) {
+      nextTts.voices = patch.voices
+        .filter((v) => v && typeof v.name === 'string' && v.name.trim())
+        .slice(0, 40)
+        .map((v) => ({
+          id: String(v.id || `voice-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`).slice(0, 64),
+          name: v.name.trim().slice(0, 40),
+          referenceId: typeof v.referenceId === 'string' ? v.referenceId.trim().slice(0, 128) : '',
+          speed: v.speed !== undefined && v.speed !== '' && v.speed !== null ? tts.clampSpeed(v.speed) : null,
+          note: typeof v.note === 'string' ? v.note.trim().slice(0, 80) : '',
+        }));
+      if (nextTts.defaultVoiceId && !nextTts.voices.some((v) => v.id === nextTts.defaultVoiceId)) {
+        nextTts.defaultVoiceId = nextTts.voices[0] ? nextTts.voices[0].id : '';
+      }
+    }
+    if (typeof patch.bgmEnabled === 'boolean') nextTts.bgmEnabled = patch.bgmEnabled;
+    if (typeof patch.defaultBgmId === 'string') nextTts.defaultBgmId = patch.defaultBgmId.trim().slice(0, 64);
+    if (patch.bgmVolume !== undefined) nextTts.bgmVolume = tts.clampBgmVolume(patch.bgmVolume);
+    if (typeof patch.bgmDucking === 'boolean') nextTts.bgmDucking = patch.bgmDucking;
+    if (typeof patch.bgmLoop === 'boolean') nextTts.bgmLoop = patch.bgmLoop;
+    if (patch.bgmFadeInSec !== undefined) nextTts.bgmFadeInSec = tts.clampFadeSec(patch.bgmFadeInSec, 1.5);
+    if (patch.bgmFadeOutSec !== undefined) nextTts.bgmFadeOutSec = tts.clampFadeSec(patch.bgmFadeOutSec, 2.5);
+    if (patch.bgmIntroSec !== undefined) nextTts.bgmIntroSec = tts.clampPadSec(patch.bgmIntroSec, 0.5);
+    if (patch.bgmOutroSec !== undefined) nextTts.bgmOutroSec = tts.clampPadSec(patch.bgmOutroSec, 2.0);
+    // 仅允许更新已托管 BGM 条目的展示名与默认音量，禁止渲染层篡改托管文件名
+    if (Array.isArray(patch.bgmMetaUpdates)) {
+      const updatesById = new Map(
+        patch.bgmMetaUpdates
+          .filter((u) => u && typeof u.id === 'string')
+          .map((u) => [u.id, u]),
+      );
+      nextTts.bgmLibrary = (Array.isArray(nextTts.bgmLibrary) ? nextTts.bgmLibrary : []).map((item) => {
+        const u = updatesById.get(item.id);
+        if (!u) return item;
+        return {
+          ...item,
+          name: typeof u.name === 'string' && u.name.trim() ? u.name.trim().slice(0, 48) : item.name,
+          defaultVolume:
+            u.defaultVolume === null || u.defaultVolume === ''
+              ? null
+              : u.defaultVolume !== undefined
+                ? tts.clampBgmVolume(u.defaultVolume)
+                : item.defaultVolume,
+        };
+      });
+    }
+    const saved = store.saveSettings({ tts: nextTts });
+    return { ok: true, settings: sanitizeSettingsForUi(saved) };
+  });
+
+  ipcMain.handle('tts:test', async (_event, payload = {}) => {
+    const settings = store.loadSettings();
+    const ttsCfg = settings.tts || {};
+    const baseUrl = (typeof payload.baseUrl === 'string' && payload.baseUrl.trim()) || ttsCfg.baseUrl || tts.FISH_DEFAULT_BASE_URL;
+    const apiKey = (typeof payload.apiKey === 'string' && payload.apiKey.trim()) || decryptApiKey(ttsCfg.apiKeyEncrypted);
+    try {
+      const res = await tts.testFishConnection({ baseUrl, apiKey });
+      return { ok: true, creditText: res.creditText, message: res.message };
+    } catch (err) {
+      return { ok: false, error: toUserError(err) };
+    }
+  });
+
+  ipcMain.handle('tts:listFishModels', async (_event, payload = {}) => {
+    const settings = store.loadSettings();
+    const ttsCfg = settings.tts || {};
+    const baseUrl = (typeof payload.baseUrl === 'string' && payload.baseUrl.trim()) || ttsCfg.baseUrl || tts.FISH_DEFAULT_BASE_URL;
+    const apiKey = (typeof payload.apiKey === 'string' && payload.apiKey.trim()) || decryptApiKey(ttsCfg.apiKeyEncrypted);
+    try {
+      const models = await tts.listFishModels({
+        baseUrl,
+        apiKey,
+        selfOnly: payload.selfOnly !== false,
+        query: typeof payload.query === 'string' ? payload.query : '',
+        pageSize: Number(payload.pageSize) || 20,
+      });
+      return { ok: true, models };
+    } catch (err) {
+      return { ok: false, error: toUserError(err), models: [] };
+    }
+  });
+
+  ipcMain.handle('tts:synthesize', async (_event, payload = {}) => {
+    if (ttsAbort) return { ok: false, error: { code: 'BUSY', message: '已有语音正在合成中，请先等待或取消。' } };
+    const settings = store.loadSettings();
+    const ttsCfg = settings.tts || {};
+    const baseUrl = (typeof payload.baseUrl === 'string' && payload.baseUrl.trim()) || ttsCfg.baseUrl || tts.FISH_DEFAULT_BASE_URL;
+    const model = (typeof payload.model === 'string' && payload.model.trim()) || ttsCfg.model || 's2.1-pro';
+    const apiKey = (typeof payload.apiKey === 'string' && payload.apiKey.trim()) || decryptApiKey(ttsCfg.apiKeyEncrypted);
+    if (!apiKey) {
+      return { ok: false, error: { code: 'TTS_NOT_CONFIGURED', message: '请先在「设置 → 语音合成」中填写 Fish Audio API Key。' } };
+    }
+
+    const voices = Array.isArray(ttsCfg.voices) ? ttsCfg.voices : [];
+    const chosenVoice = payload.voiceId ? voices.find((v) => v.id === payload.voiceId) : null;
+    const referenceId =
+      typeof payload.referenceId === 'string'
+        ? payload.referenceId.trim()
+        : chosenVoice
+          ? chosenVoice.referenceId
+          : '';
+    const speed = payload.speed !== undefined ? tts.clampSpeed(payload.speed) : tts.clampSpeed((chosenVoice && chosenVoice.speed) || ttsCfg.speed || 1.0);
+    const paragraphPauseSec =
+      payload.paragraphPauseSec !== undefined ? tts.clampPauseSec(payload.paragraphPauseSec) : tts.clampPauseSec(ttsCfg.paragraphPauseSec ?? 0.4);
+    const previewOnly = payload.previewOnly === true;
+    const format = previewOnly ? 'mp3' : tts.normalizeFormat(payload.format || ttsCfg.format || 'mp3');
+
+    const resolveBgmPayload = (rawBgm) => {
+      if (!rawBgm || rawBgm.enabled === false) return null;
+      const bgmId = typeof rawBgm.bgmId === 'string' ? rawBgm.bgmId.trim() : '';
+      if (!bgmId) return null;
+      const entry = (Array.isArray(ttsCfg.bgmLibrary) ? ttsCfg.bgmLibrary : []).find((b) => b.id === bgmId);
+      if (!entry || !entry.fileName) return null;
+      const resolvedBgmDir = path.resolve(paths.bgmDir);
+      const resolvedFile = path.resolve(path.join(resolvedBgmDir, path.basename(entry.fileName)));
+      if (!resolvedFile.startsWith(`${resolvedBgmDir}${path.sep}`) || !fs.existsSync(resolvedFile)) {
+        throw new Error(`找不到背景音乐「${entry.name}」的托管文件，请重新导入。`);
+      }
+      return {
+        bgmId: entry.id,
+        name: entry.name,
+        filePath: resolvedFile,
+        volume: rawBgm.volume !== undefined ? tts.clampBgmVolume(rawBgm.volume) : tts.clampBgmVolume(entry.defaultVolume ?? ttsCfg.bgmVolume ?? 0.18),
+        ducking: rawBgm.ducking !== undefined ? Boolean(rawBgm.ducking) : ttsCfg.bgmDucking !== false,
+        loop: rawBgm.loop !== undefined ? Boolean(rawBgm.loop) : ttsCfg.bgmLoop !== false,
+        fadeInSec: rawBgm.fadeInSec !== undefined ? tts.clampFadeSec(rawBgm.fadeInSec, 1.5) : tts.clampFadeSec(ttsCfg.bgmFadeInSec ?? 1.5, 1.5),
+        fadeOutSec: rawBgm.fadeOutSec !== undefined ? tts.clampFadeSec(rawBgm.fadeOutSec, 2.5) : tts.clampFadeSec(ttsCfg.bgmFadeOutSec ?? 2.5, 2.5),
+        introSec: rawBgm.introSec !== undefined ? tts.clampPadSec(rawBgm.introSec, 0.5) : tts.clampPadSec(ttsCfg.bgmIntroSec ?? 0.5, 0.5),
+        outroSec: rawBgm.outroSec !== undefined ? tts.clampPadSec(rawBgm.outroSec, 2.0) : tts.clampPadSec(ttsCfg.bgmOutroSec ?? 2.0, 2.0),
+      };
+    };
+
+    let bgmOptions = null;
+    try {
+      bgmOptions = resolveBgmPayload(payload.bgm);
+    } catch (err) {
+      return { ok: false, error: toUserError(err) };
+    }
+
+    const ttsCacheDir = path.join(paths.tmpDir, 'tts-cache');
+    await fsp.mkdir(ttsCacheDir, { recursive: true });
+    const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+    const tempFile = path.join(ttsCacheDir, `tts-${previewOnly ? 'preview' : 'full'}-${stamp}.${format}`);
+    const dryTempFile = previewOnly ? '' : path.join(ttsCacheDir, `tts-dry-${stamp}.mp3`);
+
+    ttsAbort = new AbortController();
+    try {
+      const out = await tts.synthesizeDocument({
+        baseUrl,
+        apiKey,
+        model,
+        referenceId,
+        text: typeof payload.text === 'string' ? payload.text : '',
+        speed,
+        paragraphPauseSec,
+        format,
+        previewOnly,
+        stripTimestamps: payload.stripTimestamps !== false,
+        stripMarkdown: payload.stripMarkdown !== false,
+        outputPath: tempFile,
+        dryOutputPath: dryTempFile,
+        bgm: bgmOptions,
+        paths,
+        ffmpegPath,
+        signal: ttsAbort.signal,
+        onProgress: (p) => send('tts:progress', p),
+      });
+
+      // LRU 清理：最多保留最近 12 个临时合成与干声缓存文件，避免 tmpDir 堆积
+      const entries = (await fsp.readdir(ttsCacheDir))
+        .map((name) => {
+          const full = path.join(ttsCacheDir, name);
+          try {
+            return { full, mtime: fs.statSync(full).mtimeMs };
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.mtime - a.mtime);
+      for (const stale of entries.slice(12)) {
+        await fsp.rm(stale.full, { force: true }).catch(() => {});
+      }
+
+      const mediaUrl = mediaServer.registerFile(out.outputPath);
+      return {
+        ok: true,
+        tempPath: out.outputPath,
+        dryTempPath: out.dryOutputPath || '',
+        mediaUrl,
+        durationSec: out.durationSec || 0,
+        durationText: video.formatDuration(out.durationSec || 0),
+        format: out.format,
+        segmentCount: out.segmentCount,
+        charCount: out.charCount,
+        previewOnly: out.previewOnly,
+        hasBgm: Boolean(out.hasBgm),
+      };
+    } catch (err) {
+      await fsp.rm(tempFile, { force: true }).catch(() => {});
+      if (dryTempFile) await fsp.rm(dryTempFile, { force: true }).catch(() => {});
+      if (isAbortError(err)) return { ok: false, canceled: true };
+      return { ok: false, error: toUserError(err) };
+    } finally {
+      ttsAbort = null;
+    }
+  });
+
+  ipcMain.handle('tts:importBgm', async () => {
+    if (!mainWindow) return { ok: false, canceled: true };
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: '导入背景音乐（BGM）',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '音频文件', extensions: ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'aac', 'opus'] },
+        { name: '音视频文件（视频将自动提取纯音轨）', extensions: ['mp4', 'mov', 'mkv', 'webm', 'flv'] },
+      ],
+    });
+    if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
+
+    const settings = store.loadSettings();
+    const prevTts = settings.tts || {};
+    const prevLib = Array.isArray(prevTts.bgmLibrary) ? [...prevTts.bgmLibrary] : [];
+    const imported = [];
+    const errors = [];
+
+    for (const fp of filePaths) {
+      if (prevLib.length + imported.length >= 60) break;
+      try {
+        const entry = await tts.importBgmFile({
+          sourcePath: fp,
+          bgmDir: paths.bgmDir,
+          ffmpegPath,
+        });
+        imported.push({
+          ...entry,
+          durationText: video.formatDuration(entry.durationSec || 0),
+        });
+      } catch (err) {
+        errors.push(`${path.basename(fp)}：${err.message}`);
+      }
+    }
+
+    if (!imported.length) {
+      return { ok: false, error: { code: 'BGM_IMPORT_FAILED', message: errors.join('；') || '导入背景音乐失败。' } };
+    }
+
+    const nextLib = [...prevLib, ...imported];
+    const nextPatch = { bgmLibrary: nextLib };
+    if (!prevTts.defaultBgmId && imported[0]) nextPatch.defaultBgmId = imported[0].id;
+    const saved = store.saveSettings({ tts: { ...prevTts, ...nextPatch } });
+    return {
+      ok: true,
+      imported,
+      warnings: errors,
+      settings: sanitizeSettingsForUi(saved),
+      storage: asr.getStorageStats(paths),
+    };
+  });
+
+  ipcMain.handle('tts:deleteBgm', async (_event, bgmId) => {
+    const id = typeof bgmId === 'string' ? bgmId.trim() : '';
+    if (!id) return { ok: false, error: { code: 'BAD_ID', message: '无效的背景音乐标识。' } };
+    const settings = store.loadSettings();
+    const prevTts = settings.tts || {};
+    const prevLib = Array.isArray(prevTts.bgmLibrary) ? prevTts.bgmLibrary : [];
+    const target = prevLib.find((b) => b.id === id);
+    const nextLib = prevLib.filter((b) => b.id !== id);
+    if (target && target.fileName) {
+      const resolvedDir = path.resolve(paths.bgmDir);
+      const resolvedFile = path.resolve(path.join(resolvedDir, path.basename(target.fileName)));
+      if (resolvedFile.startsWith(`${resolvedDir}${path.sep}`)) {
+        await fsp.rm(resolvedFile, { force: true }).catch(() => {});
+      }
+    }
+    const nextDefault = prevTts.defaultBgmId === id ? (nextLib[0] ? nextLib[0].id : '') : prevTts.defaultBgmId || '';
+    const saved = store.saveSettings({
+      tts: { ...prevTts, bgmLibrary: nextLib, defaultBgmId: nextDefault },
+    });
+    return { ok: true, settings: sanitizeSettingsForUi(saved), storage: asr.getStorageStats(paths) };
+  });
+
+  ipcMain.handle('tts:previewBgm', (_event, bgmId) => {
+    const id = typeof bgmId === 'string' ? bgmId.trim() : '';
+    const settings = store.loadSettings();
+    const lib = Array.isArray(settings.tts && settings.tts.bgmLibrary) ? settings.tts.bgmLibrary : [];
+    const target = lib.find((b) => b.id === id);
+    if (!target || !target.fileName) {
+      return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '找不到该背景音乐。' } };
+    }
+    const resolvedDir = path.resolve(paths.bgmDir);
+    const resolvedFile = path.resolve(path.join(resolvedDir, path.basename(target.fileName)));
+    if (!resolvedFile.startsWith(`${resolvedDir}${path.sep}`) || !fs.existsSync(resolvedFile)) {
+      return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '背景音乐托管文件已丢失，请重新导入。' } };
+    }
+    const mediaUrl = mediaServer.registerFile(resolvedFile);
+    return { ok: Boolean(mediaUrl), mediaUrl, name: target.name };
+  });
+
+  // 零 API 消耗本地重混：直接基于缓存人声干声 + BGM 参数用 FFmpeg 秒级重新生成混音
+  ipcMain.handle('tts:remixBgm', async (_event, payload = {}) => {
+    if (ttsAbort) return { ok: false, error: { code: 'BUSY', message: '当前有语音合成或混音任务正在进行，请稍候。' } };
+    const dryPath = typeof payload.dryTempPath === 'string' ? path.resolve(payload.dryTempPath.trim()) : '';
+    const ttsCacheDir = path.resolve(path.join(paths.tmpDir, 'tts-cache'));
+    if (!dryPath || !dryPath.startsWith(`${ttsCacheDir}${path.sep}`) || !fs.existsSync(dryPath)) {
+      return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '人声干声缓存已过期，请重新点击「生成完整音频」。' } };
+    }
+
+    const settings = store.loadSettings();
+    const ttsCfg = settings.tts || {};
+    const format = tts.normalizeFormat(payload.format || ttsCfg.format || 'mp3');
+    const rawBgm = payload.bgm && typeof payload.bgm === 'object' ? payload.bgm : null;
+    const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+    const outFile = path.join(ttsCacheDir, `tts-remix-${stamp}.${format}`);
+
+    ttsAbort = new AbortController();
+    try {
+      send('tts:progress', { phase: 'mix', percent: 35, previewOnly: false, current: 1, total: 1 });
+      let out;
+      if (rawBgm && rawBgm.enabled !== false && rawBgm.bgmId) {
+        const lib = Array.isArray(ttsCfg.bgmLibrary) ? ttsCfg.bgmLibrary : [];
+        const entry = lib.find((b) => b.id === rawBgm.bgmId);
+        if (!entry || !entry.fileName) {
+          return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '所选背景音乐不存在，请重新选择。' } };
+        }
+        const resolvedBgmDir = path.resolve(paths.bgmDir);
+        const resolvedBgmFile = path.resolve(path.join(resolvedBgmDir, path.basename(entry.fileName)));
+        if (!resolvedBgmFile.startsWith(`${resolvedBgmDir}${path.sep}`) || !fs.existsSync(resolvedBgmFile)) {
+          return { ok: false, error: { code: 'FILE_NOT_FOUND', message: `背景音乐「${entry.name}」的托管文件已丢失，请重新导入。` } };
+        }
+        out = await tts.mixVoiceWithBgm({
+          ffmpegPath,
+          voicePath: dryPath,
+          bgmPath: resolvedBgmFile,
+          outputPath: outFile,
+          format,
+          bgmVolume: rawBgm.volume !== undefined ? rawBgm.volume : (entry.defaultVolume ?? ttsCfg.bgmVolume ?? 0.18),
+          ducking: rawBgm.ducking !== undefined ? Boolean(rawBgm.ducking) : ttsCfg.bgmDucking !== false,
+          loop: rawBgm.loop !== undefined ? Boolean(rawBgm.loop) : ttsCfg.bgmLoop !== false,
+          fadeInSec: rawBgm.fadeInSec !== undefined ? rawBgm.fadeInSec : (ttsCfg.bgmFadeInSec ?? 1.5),
+          fadeOutSec: rawBgm.fadeOutSec !== undefined ? rawBgm.fadeOutSec : (ttsCfg.bgmFadeOutSec ?? 2.5),
+          introSec: rawBgm.introSec !== undefined ? rawBgm.introSec : (ttsCfg.bgmIntroSec ?? 0.5),
+          outroSec: rawBgm.outroSec !== undefined ? rawBgm.outroSec : (ttsCfg.bgmOutroSec ?? 2.0),
+          signal: ttsAbort.signal,
+        });
+      } else {
+        out = await tts.transcodeDryVoice({
+          ffmpegPath,
+          voicePath: dryPath,
+          outputPath: outFile,
+          format,
+          signal: ttsAbort.signal,
+        });
+      }
+      send('tts:progress', { phase: 'done', percent: 100, previewOnly: false, current: 1, total: 1 });
+      const mediaUrl = mediaServer.registerFile(out.outputPath);
+      return {
+        ok: true,
+        tempPath: out.outputPath,
+        dryTempPath: dryPath,
+        mediaUrl,
+        durationSec: out.durationSec || 0,
+        durationText: video.formatDuration(out.durationSec || 0),
+        format: out.format,
+        hasBgm: Boolean(out.hasBgm),
+      };
+    } catch (err) {
+      await fsp.rm(outFile, { force: true }).catch(() => {});
+      if (isAbortError(err)) return { ok: false, canceled: true };
+      return { ok: false, error: toUserError(err) };
+    } finally {
+      ttsAbort = null;
+    }
+  });
+
+  ipcMain.handle('tts:saveAudio', async (_event, payload = {}) => {
+    const tempPath = typeof payload.tempPath === 'string' ? path.resolve(payload.tempPath.trim()) : '';
+    const ttsCacheDir = path.resolve(path.join(paths.tmpDir, 'tts-cache'));
+    if (!tempPath || !tempPath.startsWith(`${ttsCacheDir}${path.sep}`) || !fs.existsSync(tempPath)) {
+      return { ok: false, error: { code: 'FILE_NOT_FOUND', message: '合成的临时音频已过期或不存在，请重新生成。' } };
+    }
+    if (!mainWindow) return { ok: false, canceled: true };
+
+    const ext = tts.normalizeFormat(payload.format || path.extname(tempPath).slice(1));
+    const settings = store.loadSettings();
+    const defaultDir = settings.exportDir && fs.existsSync(settings.exportDir) ? settings.exportDir : app.getPath('downloads');
+    const suggested = tts.buildTtsFilename(payload.title || (currentResult && currentResult.video && currentResult.video.title) || '文稿', {
+      voiceName: typeof payload.voiceName === 'string' ? payload.voiceName : '',
+      hasBgm: payload.hasBgm === true,
+    });
+
+    let targetPath = '';
+    let quickSaved = false;
+    if (settings.quickSave && !payload.forceDialog) {
+      await fsp.mkdir(defaultDir, { recursive: true });
+      targetPath = pickUniqueFilePath(defaultDir, suggested, ext);
+      quickSaved = true;
+    } else {
+      const filterMap = {
+        mp3: { name: 'MP3 音频', extensions: ['mp3'] },
+        m4a: { name: 'M4A 音频', extensions: ['m4a'] },
+        wav: { name: 'WAV 音频', extensions: ['wav'] },
+      };
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: '保存生成的配音音频',
+        defaultPath: path.join(defaultDir, `${suggested}.${ext}`),
+        properties: ['createDirectory', 'showOverwriteConfirmation'],
+        filters: [filterMap[ext] || filterMap.mp3],
+      });
+      if (canceled || !filePath) return { ok: false, canceled: true };
+      targetPath = filePath;
+      const chosenDir = path.dirname(filePath);
+      if (chosenDir && chosenDir !== settings.exportDir) store.saveSettings({ exportDir: chosenDir });
+    }
+
+    const tmpTarget = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+    try {
+      await fsp.mkdir(path.dirname(targetPath), { recursive: true });
+      await fsp.copyFile(tempPath, tmpTarget);
+      await renameWithRetry(tmpTarget, targetPath);
+      return { ok: true, filePath: targetPath, format: ext, quickSaved };
+    } catch (err) {
+      await fsp.rm(tmpTarget, { force: true }).catch(() => {});
+      return { ok: false, error: toUserError(err) };
+    }
+  });
+
+  ipcMain.handle('tts:cancel', () => {
+    if (ttsAbort) ttsAbort.abort();
     return { ok: true };
   });
 

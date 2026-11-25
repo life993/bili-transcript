@@ -16,6 +16,7 @@ const EVENT_CHANNELS = new Set([
   'queue:changed',
   'media:progress',
   'ai:chunk',
+  'tts:progress',
   'menu:command',
 ]);
 
@@ -81,6 +82,18 @@ contextBridge.exposeInMainWorld('bili', {
   aiListOllama: (baseUrl) => ipcRenderer.invoke('ai:listOllama', baseUrl),
   aiSaveConfig: (patch) => ipcRenderer.invoke('ai:saveConfig', patch),
   onAiChunk: (callback) => on('ai:chunk', callback),
+
+  ttsSaveConfig: (patch) => ipcRenderer.invoke('tts:saveConfig', patch),
+  ttsTest: (config) => ipcRenderer.invoke('tts:test', config),
+  ttsListFishModels: (payload) => ipcRenderer.invoke('tts:listFishModels', payload),
+  ttsSynthesize: (payload) => ipcRenderer.invoke('tts:synthesize', payload),
+  ttsSaveAudio: (payload) => ipcRenderer.invoke('tts:saveAudio', payload),
+  ttsCancel: () => ipcRenderer.invoke('tts:cancel'),
+  ttsImportBgm: () => ipcRenderer.invoke('tts:importBgm'),
+  ttsDeleteBgm: (id) => ipcRenderer.invoke('tts:deleteBgm', id),
+  ttsPreviewBgm: (id) => ipcRenderer.invoke('tts:previewBgm', id),
+  ttsRemixBgm: (payload) => ipcRenderer.invoke('tts:remixBgm', payload),
+  onTtsProgress: (callback) => on('tts:progress', callback),
 
   downloadModel: (modelId) => ipcRenderer.invoke('model:download', modelId),
   cancelModelDownload: (modelId) => ipcRenderer.invoke('model:cancel', modelId),

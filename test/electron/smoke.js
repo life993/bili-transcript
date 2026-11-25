@@ -137,6 +137,7 @@ app.whenReady().then(async () => {
         'onProgress',
         'onQueueChanged',
         'onResult',
+        'onTtsProgress',
         'onUserChanged',
         'openDataDir',
         'openExternal',
@@ -166,6 +167,16 @@ app.whenReady().then(async () => {
         'showInFolder',
         'switchSubtitle',
         'syncToVault',
+        'ttsCancel',
+        'ttsDeleteBgm',
+        'ttsImportBgm',
+        'ttsListFishModels',
+        'ttsPreviewBgm',
+        'ttsRemixBgm',
+        'ttsSaveAudio',
+        'ttsSaveConfig',
+        'ttsSynthesize',
+        'ttsTest',
         'updateHistoryTags',
       ]);
       assert.equal(await js('window.bili.platform'), process.platform, 'preload 应暴露正确的当前平台标识');
@@ -180,6 +191,8 @@ app.whenReady().then(async () => {
       assert.ok(Array.isArray(snapshot.aiTemplates) && snapshot.aiTemplates.length >= 4);
       assert.ok(snapshot.aiPresets && snapshot.aiPresets.deepseek && snapshot.aiPresets.ollama);
       assert.equal('apiKey' in (snapshot.settings.ai || {}), false, '设置快照不应暴露明文 API Key');
+      assert.equal('apiKeyEncrypted' in (snapshot.settings.tts || {}), false, '设置快照不应暴露 TTS 加密密文');
+      assert.ok(Array.isArray(snapshot.ttsModels) && snapshot.ttsModels.length >= 3);
     });
 
     await step('界面的安全限制生效', async () => {
@@ -407,6 +420,35 @@ app.whenReady().then(async () => {
       // 协议自动识别提示（智谱 Anthropic 端点）
       await js("(() => { const u = document.getElementById('aiBaseUrlInput'); u.value = 'https://open.bigmodel.cn/api/anthropic'; u.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
       assert.match(await js(text('aiProtocolHint')), /Anthropic Messages 协议/);
+
+      // 验证内置预设模板编辑、删除与一键恢复默认，以及自定义模板新增/编辑/删除
+      const initialTplCount = await js("document.querySelectorAll('#aiCustomTemplateList .custom-tpl-item').length");
+      assert.ok(initialTplCount >= 5, '应列出全部内置预设模板');
+      await click('#aiCustomTemplateList .custom-tpl-item[data-tpl-id="polish"] [data-tpl-action="edit"]');
+      assert.equal(await js("document.getElementById('addCustomTplBtn').textContent"), '保存修改');
+      await js("(() => { document.getElementById('newTplName').value = '精修口播稿'; return true; })()");
+      await click('#addCustomTplBtn');
+      await waitFor('预设模板修改生效', "document.querySelector('#aiCustomTemplateList .custom-tpl-item[data-tpl-id=\"polish\"] .custom-tpl-name').textContent === '精修口播稿'");
+      assert.equal(await js("document.getElementById('resetBuiltinTplBtn').hidden"), false, '修改预设后应显示恢复默认预设按钮');
+      await click('#aiCustomTemplateList .custom-tpl-item[data-tpl-id="elder"] [data-tpl-action="delete"]');
+      await waitFor('预设模板删除生效', "!document.querySelector('#aiCustomTemplateList .custom-tpl-item[data-tpl-id=\"elder\"]')");
+      await click('#resetBuiltinTplBtn');
+      await waitFor('恢复默认预设生效', "document.querySelector('#aiCustomTemplateList .custom-tpl-item[data-tpl-id=\"polish\"] .custom-tpl-name').textContent === '智能纠错润色' && Boolean(document.querySelector('#aiCustomTemplateList .custom-tpl-item[data-tpl-id=\"elder\"]'))");
+
+      // 验证第 4 分栏「语音合成」与音色增删改
+      await click('.stab[data-stab="tts"]');
+      assert.equal(await js("document.querySelector('.settings-pane[data-spane=\"tts\"]').hidden"), false);
+      await js("(() => { document.getElementById('ttsVoiceNameInput').value = '沉稳男声'; document.getElementById('ttsVoiceRefInput').value = '9a9cf47702da476aa4629e2506d4a857'; return true; })()");
+      await click('#ttsSaveVoiceBtn');
+      await waitFor('新增音色落盘', "document.querySelectorAll('#ttsVoiceList .custom-tpl-item').length === 1");
+      await click('#ttsVoiceList .custom-tpl-item [data-voice-action="edit"]');
+      await js("(() => { document.getElementById('ttsVoiceNameInput').value = '男声天涯'; return true; })()");
+      await click('#ttsSaveVoiceBtn');
+      await waitFor('编辑音色生效', "document.querySelector('#ttsVoiceList .custom-tpl-name').textContent === '男声天涯'");
+      await click('#ttsVoiceList .custom-tpl-item [data-voice-action="delete"]');
+      await waitFor('删除音色生效', "document.querySelectorAll('#ttsVoiceList .custom-tpl-item').length === 0");
+      assert.equal(await js("Boolean(document.getElementById('ttsImportBgmBtn') && document.getElementById('ttsBgmList'))"), true, '语音合成页应展示背景音乐库管理区');
+
       await click('.stab[data-stab="general"]');
       assert.equal(await js("document.querySelector('.settings-pane[data-spane=\"general\"]').hidden"), false);
 
@@ -414,6 +456,17 @@ app.whenReady().then(async () => {
         "(() => { const toggle = document.getElementById('whisperToggle'); toggle.checked = true; toggle.dispatchEvent(new Event('change', { bubbles: true })); const sel = document.getElementById('languageSelect'); sel.value = 'zh'; sel.dispatchEvent(new Event('change', { bubbles: true })); const hw = document.getElementById('hotwordsInput'); hw.value = ''; hw.dispatchEvent(new Event('change', { bubbles: true })); const radio = document.querySelector('#modelList input[value=\"large-v3-turbo-q5_0\"]'); radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('settingsDialog').close(); return true; })()",
       );
       await waitFor('设置恢复默认', "window.bili.getState().then((snapshot) => snapshot.settings.whisperEnabled === true && snapshot.settings.model === 'large-v3-turbo-q5_0' && snapshot.settings.language === 'zh')");
+
+      // 验证结果页「生成音频」配音弹窗打开、自动同步文稿及 BGM 混音控件交互
+      await click('#ttsOpenBtn');
+      await waitFor('配音弹窗打开', "document.getElementById('ttsDialog').open");
+      assert.ok((await js("document.getElementById('ttsTextInput').value.trim().length")) > 10, '配音弹窗应自动载入当前文稿');
+      assert.match(await js(text('ttsStatsText')), /共 \d+ 字/);
+      assert.equal(await js("document.getElementById('ttsBgmBody').hidden"), true, '未开启 BGM 时混音参数区应折叠');
+      await js("(() => { const t = document.getElementById('ttsBgmToggle'); t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); const r = document.getElementById('ttsBgmVolumeRange'); r.value = '25'; r.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+      assert.equal(await js("document.getElementById('ttsBgmBody').hidden"), false, '开启 BGM 后应展开混音参数区');
+      assert.equal(await js(text('ttsBgmVolumeVal')), '25%', '拖动 BGM 音量滑块应实时刷新百分比');
+      await js("document.getElementById('ttsDialog').close(), true");
       const bad = await js("window.bili.setSettings({ model: 'not-a-model', whisperEnabled: 'yes', theme: 'neon' })");
       assert.equal(bad.model, 'large-v3-turbo-q5_0', '非法的设置值不应被接受');
       assert.equal(bad.whisperEnabled, true);

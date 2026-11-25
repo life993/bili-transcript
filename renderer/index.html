@@ -135,6 +135,10 @@
     <path d="M12 3.5 19 6.3v5.4c0 4.4-2.9 7.6-7 8.8-4.1-1.2-7-4.4-7-8.8V6.3L12 3.5Z" />
     <path d="m9 12.2 2.1 2.1 4.1-4.3" />
   </symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24">
+    <path d="M4.5 9.5h3.8l4.7-4v13l-4.7-4H4.5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" />
+    <path d="M16.2 8.8a4.6 4.6 0 0 1 0 6.4M18.8 6.2a8.2 8.2 0 0 1 0 11.6" />
+  </symbol>
 </svg>
 
 <header class="topbar">
@@ -423,6 +427,9 @@
           <button id="aiOpenBtn" class="btn btn-accent-soft btn-small" title="使用 AI 进行纠错润色、摘要大纲或自定义风格整理（⇧⌘A）">
             <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>AI 整理
           </button>
+          <button id="ttsOpenBtn" class="btn btn-ghost btn-small" title="将当前文稿或 AI 整理稿合成为自然人声配音音频">
+            <svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg>生成音频
+          </button>
           <button id="findBtn" class="btn btn-ghost btn-small" title="在文稿中查找与替换（⌘F）">
             <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>查找
           </button>
@@ -526,6 +533,7 @@
             <button type="button" id="aiCopyBtn" class="btn btn-small" disabled>复制</button>
             <button type="button" id="aiExportDocxBtn" class="btn btn-small" disabled>Word</button>
             <button type="button" id="aiExportMdBtn" class="btn btn-small" disabled>MD</button>
+            <button type="button" id="aiTtsBtn" class="btn btn-small" disabled title="使用 AI 整理结果直接生成配音音频">配音</button>
           </div>
         </aside>
       </div>
@@ -949,7 +957,180 @@
   </form>
 </dialog>
 
-<!-- 设置弹窗（3 分栏：语音与导出 / 平台账号 / AI 智能整理） -->
+<!-- 文稿生成音频弹窗（Fish Audio TTS） -->
+<dialog id="ttsDialog" class="dialog dialog-wide">
+  <form method="dialog" class="dialog-body">
+    <div class="dialog-head">
+      <div class="tts-head-title">
+        <h2>文稿生成音频</h2>
+        <span class="tag">Fish Audio</span>
+      </div>
+      <button type="button" id="ttsOpenSettingsBtn" class="link small">音色与密钥设置</button>
+    </div>
+
+    <div class="tts-source-row">
+      <div class="media-seg tts-source-seg" role="tablist" aria-label="配音文本来源">
+        <button type="button" class="media-seg-btn is-selected" data-tts-source="editor" role="tab" aria-selected="true">当前正文</button>
+        <button type="button" class="media-seg-btn" data-tts-source="ai" role="tab" aria-selected="false">AI 整理结果</button>
+        <button type="button" class="media-seg-btn" data-tts-source="selection" role="tab" aria-selected="false">选中片段</button>
+      </div>
+      <label class="tts-clean-check">
+        <input type="checkbox" id="ttsCleanToggle" checked>
+        <span>自动去除时间戳与 Markdown 符号</span>
+      </label>
+    </div>
+
+    <div class="tts-text-meta">
+      <span id="ttsStatsText" class="muted small">共 0 字</span>
+      <button type="button" id="ttsResetTextBtn" class="link small">重新同步来源文稿</button>
+    </div>
+    <textarea id="ttsTextInput" class="batch-textarea tts-textarea" rows="7" placeholder="待配音的文稿内容，可直接在此微调断句或删减不需要朗读的段落…"></textarea>
+
+    <div class="tts-controls-grid">
+      <div class="tts-control-field tts-control-voice">
+        <label class="field-label" for="ttsVoiceSelect">配音音色</label>
+        <select id="ttsVoiceSelect" class="setting-select" aria-label="选择配音音色"></select>
+      </div>
+      <div class="tts-control-field">
+        <label class="field-label" for="ttsFormatSelect">输出格式</label>
+        <select id="ttsFormatSelect" class="setting-select" aria-label="选择输出音频格式">
+          <option value="mp3">MP3（192k · 通用）</option>
+          <option value="m4a">M4A（AAC · 苹果生态）</option>
+          <option value="wav">WAV（无损未压缩）</option>
+        </select>
+      </div>
+      <div class="tts-control-field">
+        <label class="field-label" for="ttsSpeedRange">语速 <span id="ttsSpeedVal" class="muted">1.00x</span></label>
+        <input id="ttsSpeedRange" class="tts-range" type="range" min="0.5" max="1.8" step="0.05" value="1">
+      </div>
+      <div class="tts-control-field">
+        <label class="field-label" for="ttsPauseSelect">自然段间停顿</label>
+        <select id="ttsPauseSelect" class="setting-select" aria-label="自然段间停顿">
+          <option value="0">无额外停顿</option>
+          <option value="0.2">0.2 秒（紧凑）</option>
+          <option value="0.4" selected>0.4 秒（自然推荐）</option>
+          <option value="0.6">0.6 秒（舒缓）</option>
+          <option value="1">1.0 秒（章节感）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="tts-bgm-card">
+      <div class="tts-bgm-head">
+        <label class="tts-bgm-toggle">
+          <input type="checkbox" id="ttsBgmToggle">
+          <strong>附加背景音乐（BGM）</strong>
+        </label>
+        <div class="tts-bgm-head-actions">
+          <button type="button" id="ttsBgmPreviewTrackBtn" class="link small" hidden>试听原曲</button>
+          <button type="button" id="ttsBgmQuickImportBtn" class="link small">+ 导入音乐</button>
+        </div>
+      </div>
+
+      <div id="ttsBgmBody" class="tts-bgm-body" hidden>
+        <div class="tts-bgm-row">
+          <select id="ttsBgmSelect" class="setting-select" aria-label="选择背景音乐"></select>
+        </div>
+
+        <div class="tts-bgm-mix-row">
+          <div class="tts-control-field">
+            <label class="field-label" for="ttsBgmVolumeRange">BGM 音量 <span id="ttsBgmVolumeVal" class="muted">18%</span></label>
+            <input id="ttsBgmVolumeRange" class="tts-range" type="range" min="5" max="60" step="1" value="18">
+          </div>
+          <label class="tts-clean-check tts-ducking-check" title="人声说话时自动柔和压低背景音乐，人声停顿或前奏余韵时自然抬升">
+            <input type="checkbox" id="ttsBgmDuckingToggle" checked>
+            <span>智能人声闪避（防音乐盖过人声）</span>
+          </label>
+        </div>
+
+        <details class="tts-bgm-advanced">
+          <summary>混音细节微调（前奏 / 余韵 / 淡入淡出 / 循环）</summary>
+          <div class="tts-bgm-adv-grid">
+            <div class="tts-control-field">
+              <label class="field-label" for="ttsBgmIntroSelect">片头纯音乐前奏</label>
+              <select id="ttsBgmIntroSelect" class="setting-select" aria-label="片头纯音乐前奏">
+                <option value="0">0 秒（立即进人声）</option>
+                <option value="0.5" selected>0.5 秒（自然起手）</option>
+                <option value="1">1.0 秒</option>
+                <option value="2">2.0 秒（播客感）</option>
+                <option value="3">3.0 秒</option>
+              </select>
+            </div>
+            <div class="tts-control-field">
+              <label class="field-label" for="ttsBgmOutroSelect">片尾音乐余韵</label>
+              <select id="ttsBgmOutroSelect" class="setting-select" aria-label="片尾音乐余韵">
+                <option value="0">0 秒（随人声结束）</option>
+                <option value="1">1.0 秒</option>
+                <option value="2" selected>2.0 秒（柔和收尾）</option>
+                <option value="3">3.0 秒</option>
+                <option value="5">5.0 秒（电影余韵）</option>
+              </select>
+            </div>
+            <div class="tts-control-field">
+              <label class="field-label" for="ttsBgmFadeInSelect">音乐淡入</label>
+              <select id="ttsBgmFadeInSelect" class="setting-select" aria-label="音乐淡入时长">
+                <option value="0">关闭</option>
+                <option value="1">1.0 秒</option>
+                <option value="1.5" selected>1.5 秒（推荐）</option>
+                <option value="2.5">2.5 秒</option>
+              </select>
+            </div>
+            <div class="tts-control-field">
+              <label class="field-label" for="ttsBgmFadeOutSelect">音乐淡出</label>
+              <select id="ttsBgmFadeOutSelect" class="setting-select" aria-label="音乐淡出时长">
+                <option value="0">关闭</option>
+                <option value="1.5">1.5 秒</option>
+                <option value="2.5" selected>2.5 秒（推荐）</option>
+                <option value="4">4.0 秒</option>
+              </select>
+            </div>
+          </div>
+          <label class="tts-clean-check" style="margin-top:8px">
+            <input type="checkbox" id="ttsBgmLoopToggle" checked>
+            <span>音乐短于文稿时自动无缝循环铺满全片</span>
+          </label>
+        </details>
+      </div>
+    </div>
+
+    <div id="ttsErrorNotice" class="audio-preview-notice" hidden role="alert">
+      <p id="ttsErrorText" class="audio-preview-notice-text"></p>
+      <div id="ttsErrorActions" class="audio-preview-notice-actions"></div>
+    </div>
+
+    <div id="ttsProgressWrap" class="tts-progress-wrap" hidden role="status" aria-live="polite">
+      <div class="tts-progress-head">
+        <span id="ttsProgressText" class="small">准备合成…</span>
+        <button type="button" id="ttsCancelBtn" class="link small">取消</button>
+      </div>
+      <div class="quick-dl-progress-track">
+        <div id="ttsProgressFill" class="quick-dl-progress-fill"></div>
+      </div>
+    </div>
+
+    <div id="ttsAudioWrap" class="tts-audio-wrap" hidden>
+      <div class="tts-audio-head">
+        <span id="ttsAudioLabel" class="small">已生成试听音频</span>
+        <div class="tts-audio-head-right">
+          <button type="button" id="ttsRemixBtn" class="btn btn-accent-soft btn-small" hidden title="基于已合成人声干声在本地重新混音，不消耗任何 Fish Audio 额度">仅重新混音（不耗额度）</button>
+          <span id="ttsAudioMeta" class="muted small"></span>
+        </div>
+      </div>
+      <audio id="ttsAudioPlayer" class="tts-audio-player" controls preload="metadata"></audio>
+    </div>
+
+    <div class="dialog-actions tts-dialog-actions">
+      <button type="button" id="ttsPreviewBtn" class="btn btn-ghost">试听一句</button>
+      <div class="tts-dialog-actions-right">
+        <button value="close" class="btn">关闭</button>
+        <button type="button" id="ttsSaveAudioBtn" class="btn" disabled>保存音频</button>
+        <button type="button" id="ttsGenerateBtn" class="btn btn-primary">生成完整音频</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- 设置弹窗（4 分栏：语音与导出 / 平台账号 / AI 智能整理 / 语音合成） -->
 <dialog id="settingsDialog" class="dialog dialog-wide">
   <form method="dialog" class="dialog-body">
     <div class="dialog-head">
@@ -964,6 +1145,7 @@
       <button type="button" class="stab" data-stab="general" aria-selected="true">语音与导出</button>
       <button type="button" class="stab" data-stab="accounts" aria-selected="false">平台账号</button>
       <button type="button" class="stab" data-stab="ai" aria-selected="false">AI 智能整理</button>
+      <button type="button" class="stab" data-stab="tts" aria-selected="false">语音合成</button>
     </div>
 
     <div class="settings-scroll">
@@ -1231,14 +1413,156 @@
 
         <div class="setting setting-divider">
           <div class="setting-row" style="margin-bottom:8px">
-            <strong>自定义整理模板</strong>
+            <div>
+              <strong>整理模板管理</strong><br>
+              <span class="muted small">支持编辑或删除任意预设与自定义模板，修改后即时同步到 AI 面板。</span>
+            </div>
+            <button type="button" id="resetBuiltinTplBtn" class="link small" hidden>恢复默认预设</button>
           </div>
           <div id="aiCustomTemplateList" class="custom-tpl-list"></div>
           <div class="custom-tpl-form">
-            <input id="newTplName" class="setting-text-input" type="text" placeholder="模板名称，例如：小红书爆款笔记">
-            <textarea id="newTplPrompt" class="batch-textarea" rows="3" placeholder="输入给 AI 的提示词要求…"></textarea>
-            <button type="button" id="addCustomTplBtn" class="btn btn-small">添加自定义模板</button>
+            <div id="tplFormModeHint" class="muted small" hidden></div>
+            <div class="setting-grid-2">
+              <input id="newTplName" class="setting-text-input" type="text" placeholder="模板名称，例如：小红书爆款笔记">
+              <input id="newTplHint" class="setting-text-input" type="text" placeholder="一句话说明（选填）">
+            </div>
+            <textarea id="newTplPrompt" class="batch-textarea" rows="4" placeholder="输入给 AI 的提示词要求…"></textarea>
+            <div class="custom-tpl-form-actions">
+              <button type="button" id="addCustomTplBtn" class="btn btn-primary btn-small">添加自定义模板</button>
+              <button type="button" id="cancelEditTplBtn" class="btn btn-small" hidden>取消编辑</button>
+            </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: 语音合成（Fish Audio） -->
+      <div class="settings-pane" data-spane="tts" hidden>
+        <p class="muted small" style="margin:0 0 12px">
+          通过 Fish Audio 将提取或改写后的文稿合成为自然高拟真配音，支持自由配置自己的克隆音色（Reference ID）；API Key 使用系统钥匙串加密保存。
+        </p>
+
+        <div class="setting">
+          <label class="field-label" for="ttsBaseUrlInput">接口地址 (Base URL)</label>
+          <input id="ttsBaseUrlInput" class="setting-text-input" type="text" placeholder="https://api.fish.audio" autocomplete="off">
+        </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <label class="field-label" for="ttsApiKeyInput">Fish Audio API Key <span id="ttsKeyMaskedTag" class="muted"></span></label>
+            <button type="button" id="ttsClearKeyBtn" class="link small" hidden>清除已存 Key</button>
+          </div>
+          <input id="ttsApiKeyInput" class="setting-text-input" type="password" placeholder="输入 Fish Audio API Key（留空保持已存不变）" autocomplete="off">
+        </div>
+
+        <div class="setting setting-grid-2">
+          <div>
+            <label class="field-label" for="ttsModelSelect">语音合成模型</label>
+            <select id="ttsModelSelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="Fish Audio 模型">
+              <option value="s2.1-pro">Fish Audio S2.1 Pro（推荐 · 最新高拟真）</option>
+              <option value="s2-pro">Fish Audio S2 Pro</option>
+              <option value="s1">Fish Audio S1（经典稳定）</option>
+              <option value="speech-1.6">Speech 1.6</option>
+              <option value="speech-1.5">Speech 1.5</option>
+              <option value="custom">自定义模型名称…</option>
+            </select>
+            <input id="ttsCustomModelInput" class="setting-text-input" style="margin-top:6px" type="text" placeholder="输入自定义 model header 名称" hidden>
+          </div>
+          <div>
+            <label class="field-label" for="ttsDefaultFormatSelect">默认导出格式</label>
+            <select id="ttsDefaultFormatSelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="默认配音导出格式">
+              <option value="mp3">MP3（192k · 通用）</option>
+              <option value="m4a">M4A（AAC · 苹果生态）</option>
+              <option value="wav">WAV（无损未压缩）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting setting-grid-2">
+          <div>
+            <label class="field-label" for="ttsDefaultSpeedSelect">默认语速</label>
+            <select id="ttsDefaultSpeedSelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="默认配音语速">
+              <option value="0.85">0.85x（舒缓）</option>
+              <option value="0.95">0.95x（略慢）</option>
+              <option value="1">1.00x（标准）</option>
+              <option value="1.1">1.10x（轻快）</option>
+              <option value="1.2">1.20x（节奏感）</option>
+              <option value="1.35">1.35x（较快）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="ttsDefaultPauseSelect">自然段间停顿</label>
+            <select id="ttsDefaultPauseSelect" class="setting-select" style="width:100%;margin-top:6px" aria-label="默认段间停顿">
+              <option value="0">无额外停顿</option>
+              <option value="0.2">0.2 秒</option>
+              <option value="0.4">0.4 秒（推荐）</option>
+              <option value="0.6">0.6 秒</option>
+              <option value="1">1.0 秒</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting ai-config-actions">
+          <button type="button" id="ttsSaveAndTestBtn" class="btn btn-primary btn-small">保存并测试</button>
+          <button type="button" id="ttsSaveBtn" class="btn btn-small">仅保存</button>
+          <button type="button" id="ttsTestBtn" class="btn btn-small">仅测试</button>
+          <span id="ttsTestStatus" class="muted small"></span>
+        </div>
+
+        <div class="setting setting-divider">
+          <div class="setting-row" style="margin-bottom:8px">
+            <div>
+              <strong>音色库配置</strong><br>
+              <span class="muted small">填写 Fish Audio 的 Reference ID（模型 ID）保存常用音色，或从账号一键导入。</span>
+            </div>
+            <button type="button" id="ttsImportModelsBtn" class="btn btn-ghost btn-small">从 Fish Audio 导入</button>
+          </div>
+
+          <div id="ttsImportPanel" class="tts-import-panel" hidden>
+            <div class="tts-import-bar">
+              <input id="ttsImportSearchInput" class="setting-text-input" type="text" placeholder="留空拉取「我的音色」，或输入关键词搜索公开音色…">
+              <button type="button" id="ttsImportFetchBtn" class="btn btn-small">拉取</button>
+              <button type="button" id="ttsImportCloseBtn" class="link small">收起</button>
+            </div>
+            <div id="ttsImportStatus" class="muted small"></div>
+            <div id="ttsImportList" class="custom-tpl-list"></div>
+          </div>
+
+          <div id="ttsVoiceList" class="custom-tpl-list"></div>
+
+          <div id="ttsVoicePreviewWrap" class="tts-audio-wrap tts-audio-wrap-compact" hidden>
+            <div class="tts-audio-head">
+              <span id="ttsVoicePreviewLabel" class="small">音色试听</span>
+              <button type="button" id="ttsVoicePreviewCloseBtn" class="link small">关闭</button>
+            </div>
+            <audio id="ttsVoicePreviewAudio" class="tts-audio-player" controls preload="metadata"></audio>
+          </div>
+
+          <div class="custom-tpl-form">
+            <div id="ttsVoiceFormHint" class="muted small" hidden></div>
+            <div class="setting-grid-2">
+              <input id="ttsVoiceNameInput" class="setting-text-input" type="text" placeholder="音色名称，例如：沉稳男声解说">
+              <input id="ttsVoiceRefInput" class="setting-text-input" type="text" placeholder="Reference ID（32位模型ID，留空为默认音色）">
+            </div>
+            <div class="setting-grid-2">
+              <input id="ttsVoiceNoteInput" class="setting-text-input" type="text" placeholder="音色备注（选填，例如：适合纪录片/口播）">
+              <input id="ttsVoiceSpeedInput" class="setting-text-input" type="number" min="0.5" max="2" step="0.05" placeholder="专属语速（选填，如 1.05）">
+            </div>
+            <div class="custom-tpl-form-actions">
+              <button type="button" id="ttsSaveVoiceBtn" class="btn btn-primary btn-small">添加音色</button>
+              <button type="button" id="ttsCancelVoiceEditBtn" class="btn btn-small" hidden>取消编辑</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting setting-divider">
+          <div class="setting-row" style="margin-bottom:8px">
+            <div>
+              <strong>背景音乐（BGM）库</strong><br>
+              <span class="muted small">导入本地音频或视频（自动提取纯音轨）托管入库，配音时可一键叠加并支持智能人声闪避。</span>
+            </div>
+            <button type="button" id="ttsImportBgmBtn" class="btn btn-ghost btn-small">导入背景音乐</button>
+          </div>
+          <div id="ttsBgmList" class="custom-tpl-list"></div>
         </div>
       </div>
     </div>

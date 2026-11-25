@@ -504,3 +504,20 @@ test('AI 整理面板回归：点击开始整理不应触发 tpl 暂时性死区
   assert.match(aiRunPayload.text, /00:00:00,000/, '双语字幕模板应使用 SRT 原文');
   assert.equal(outputEl.textContent, '# 整理结果\n内容完成');
 });
+
+test('AI 全模板管理：支持编辑/删除内置预设与自定义模板并保留原 ID', () => {
+  const effective = ai.resolveEffectiveTemplates({
+    builtinOverrides: {
+      polish: { name: '口播精修版', hint: '更适合朗读', prompt: '改写成自然口播风格' },
+    },
+    hiddenBuiltinIds: ['elder'],
+    customTemplates: [{ id: 'custom-1', name: '小红书文案', hint: '种草风格', prompt: '写成小红书体' }],
+  });
+  const polish = effective.find((t) => t.id === 'polish');
+  assert.ok(polish && polish.isBuiltin && polish.isCustomized);
+  assert.equal(polish.name, '口播精修版');
+  assert.equal(polish.prompt, '改写成自然口播风格');
+  assert.equal(effective.some((t) => t.id === 'elder'), false, '被删除的内置预设不应出现');
+  const custom = effective.find((t) => t.id === 'custom-1');
+  assert.ok(custom && !custom.isBuiltin && custom.name === '小红书文案');
+});

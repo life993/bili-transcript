@@ -119,7 +119,22 @@ function getStorageStats(paths) {
       historyBytes = 0;
     }
   }
-  return { modelsBytes, historyBytes, totalBytes: modelsBytes + historyBytes };
+  let bgmBytes = 0;
+  if (paths.bgmDir) {
+    try {
+      for (const entry of fs.readdirSync(paths.bgmDir, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        try {
+          bgmBytes += fs.statSync(path.join(paths.bgmDir, entry.name)).size;
+        } catch {
+          // 忽略并发删除
+        }
+      }
+    } catch {
+      bgmBytes = 0;
+    }
+  }
+  return { modelsBytes, historyBytes, bgmBytes, totalBytes: modelsBytes + historyBytes + bgmBytes };
 }
 
 async function sha256File(filePath, signal) {

@@ -136,6 +136,54 @@ const BUILTIN_TEMPLATES = Object.freeze([
   },
 ]);
 
+/**
+ * 根据设置合并内置预设模板与用户自定义模板：
+ * - 支持编辑内置预设（builtinOverrides）与隐藏/删除内置预设（hiddenBuiltinIds）；
+ * - 保留原有模板 id，确保历史记录中已缓存的 AI 整理结果无缝兼容。
+ */
+function resolveEffectiveTemplates(aiSettings = {}) {
+  const cfg = aiSettings && typeof aiSettings === 'object' ? aiSettings : {};
+  const overrides = cfg.builtinOverrides && typeof cfg.builtinOverrides === 'object' ? cfg.builtinOverrides : {};
+  const hiddenSet = new Set(Array.isArray(cfg.hiddenBuiltinIds) ? cfg.hiddenBuiltinIds.map(String) : []);
+  const result = [];
+
+  for (const base of BUILTIN_TEMPLATES) {
+    if (hiddenSet.has(base.id)) continue;
+    const ov = overrides[base.id];
+    if (ov && typeof ov === 'object') {
+      result.push({
+        ...base,
+        name: typeof ov.name === 'string' && ov.name.trim() ? ov.name.trim() : base.name,
+        hint: typeof ov.hint === 'string' ? ov.hint.trim() : base.hint,
+        prompt: typeof ov.prompt === 'string' && ov.prompt.trim() ? ov.prompt.trim() : base.prompt,
+        chunkable: typeof ov.chunkable === 'boolean' ? ov.chunkable : base.chunkable,
+        isBuiltin: true,
+        isCustomized: true,
+      });
+    } else {
+      result.push({ ...base, isBuiltin: true, isCustomized: false });
+    }
+  }
+
+  const customList = Array.isArray(cfg.customTemplates) ? cfg.customTemplates : [];
+  for (const tpl of customList) {
+    if (!tpl || typeof tpl.name !== 'string' || typeof tpl.prompt !== 'string') continue;
+    if (!tpl.name.trim() || !tpl.prompt.trim()) continue;
+    result.push({
+      ...tpl,
+      id: String(tpl.id || ''),
+      name: tpl.name.trim(),
+      hint: typeof tpl.hint === 'string' && tpl.hint.trim() ? tpl.hint.trim() : '自定义模板',
+      prompt: tpl.prompt.trim(),
+      chunkable: tpl.chunkable !== false,
+      isBuiltin: false,
+      isCustomized: false,
+    });
+  }
+
+  return result;
+}
+
 function isLoopbackHost(host) {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
 }
@@ -865,6 +913,7 @@ module.exports = {
   SPEED_MODES,
   AI_PRESETS,
   BUILTIN_TEMPLATES,
+  resolveEffectiveTemplates,
   assertSafeAiUrl,
   detectAiProtocol,
   buildEndpointUrl,
