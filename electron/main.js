@@ -163,6 +163,7 @@ function decryptApiKey(stored) {
 function sanitizeSettingsForUi(settings) {
   const aiCfg = settings.ai || {};
   const ttsCfg = settings.tts || {};
+  const updateCfg = settings.update || {};
   return {
     ...settings,
     ai: {
@@ -203,6 +204,11 @@ function sanitizeSettingsForUi(settings) {
         durationText: item.durationText || video.formatDuration(item.durationSec || 0),
       })),
     },
+    update: {
+      repo: updateCfg.repo || updater.DEFAULT_REPO,
+      hasToken: Boolean(updateCfg.githubTokenEncrypted),
+      tokenMasked: updateCfg.githubTokenMasked || '',
+    },
   };
 }
 
@@ -211,6 +217,7 @@ function createApp() {
   const paths = store.getPaths();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
   fs.rmSync(paths.tmpDir, { recursive: true, force: true });
+  updater.cleanupOldUpdates(paths.updatesDir, APP_VERSION);
   if (SMOKE && app.dock) app.dock.hide();
 
   const initialSettings = store.loadSettings();
@@ -242,8 +249,40 @@ function createApp() {
   let audioExtractAbort = null;
   let aiAbort = null;
   let ttsAbort = null;
+  let updateAbort = null;
   let saveBoundsTimer = null;
   const activeDownloads = new Map();
+  const installInfo = updater.detectInstallMode({
+    platform: process.platform,
+    execPath: process.execPath,
+    isPackaged: app.isPackaged,
+  });
+  let updateState = {
+    status: 'idle',
+    currentVersion: APP_VERSION,
+    latestVersion: APP_VERSION,
+    hasUpdate: false,
+    releaseName: '',
+    releaseUrl: '',
+    notes: '',
+    publishedAt: '',
+    asset: null,
+    checksumAsset: null,
+    progress: null,
+    downloadedPath: '',
+    verified: false,
+    canAutoInstall: installInfo.canAutoInstall,
+    installMode: installInfo.mode,
+    installReason: installInfo.reason || '',
+    errorCode: '',
+    errorMessage: '',
+    checkedAt: 0,
+  };
+  const emitUpdateState = (patch) => {
+    updateState = { ...updateState, ...patch };
+    send('update:state', updateState);
+    return updateState;
+  };
 
   const send = (channel, payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
@@ -483,6 +522,7 @@ function createApp() {
       lastHistoryId: currentHistoryId,
       history: history.list(),
       queue: queue.snapshot(),
+      updateState,
     };
   };
 
@@ -587,6 +627,7 @@ function createApp() {
               label: APP_TITLE,
               submenu: [
                 { role: 'about', label: `关于 ${APP_TITLE}` },
+                { label: '检查更新…', click: () => send('menu:command', 'checkUpdate') },
                 { type: 'separator' },
                 { label: '设置…', accelerator: 'CmdOrCtrl+,', click: () => send('menu:command', 'settings') },
                 { type: 'separator' },
@@ -608,7 +649,13 @@ function createApp() {
           { label: '导入本地音视频…', accelerator: 'CmdOrCtrl+O', click: () => send('menu:command', 'pickLocal') },
           { label: '批量任务队列', accelerator: 'CmdOrCtrl+Shift+Q', click: () => send('menu:command', 'queue') },
           { label: '历史记录', accelerator: 'CmdOrCtrl+Shift+H', click: () => send('menu:command', 'history') },
-          ...(!isMac ? [{ type: 'separator' }, { label: '设置…', accelerator: 'CmdOrCtrl+,', click: () => send('menu:command', 'settings') }] : []),
+          ...(!isMac
+            ? [
+                { type: 'separator' },
+                { label: '设置…', accelerator: 'CmdOrCtrl+,', click: () => send('menu:command', 'settings') },
+                { label: '检查更新…', click: () => send('menu:command', 'checkUpdate') },
+              ]
+            : []),
           { type: 'separator' },
           isMac ? { role: 'close', label: '关闭窗口' } : { role: 'quit', label: '退出' },
         ],
@@ -2404,12 +2451,221 @@ function createApp() {
     return { ok: true, knowledgeVaultDir: filePaths[0], settings: sanitizeSettingsForUi(saved) };
   });
 
-  let cachedUpdateInfo = null;
-  ipcMain.handle('app:checkUpdate', async () => {
-    if (SMOKE) return { hasUpdate: false, currentVersion: APP_VERSION, latestVersion: APP_VERSION };
-    if (cachedUpdateInfo) return cachedUpdateInfo;
-    cachedUpdateInfo = await updater.checkForUpdates({ currentVersion: APP_VERSION });
-    return cachedUpdateInfo;
+  ipcMain.handle('app:checkUpdate', async (_event, options = {}) => {
+    if (SMOKE) {
+      return {
+        ...updateState,
+        ok: true,
+        status: 'up-to-date',
+        hasUpdate: false,
+        currentVersion: APP_VERSION,
+        latestVersion: APP_VERSION,
+      };
+    }
+    const force = Boolean(options && options.force);
+    if (updateState.status === 'downloading' || updateState.status === 'verifying' || updateState.status === 'ready') {
+      return updateState;
+    }
+    if (!force && updateState.checkedAt > 0 && updateState.status !== 'error') {
+      return updateState;
+    }
+    const settings = store.loadSettings();
+    const updateCfg = settings.update || {};
+    const token = decryptApiKey(updateCfg.githubTokenEncrypted);
+    const repo = updateCfg.repo || updater.DEFAULT_REPO;
+    emitUpdateState({ status: 'checking', errorCode: '', errorMessage: '' });
+    const res = await updater.checkForUpdates({
+      currentVersion: APP_VERSION,
+      repo,
+      token,
+      platform: process.platform,
+      arch: process.arch,
+      installMode: installInfo.mode,
+    });
+    if (!res.ok) {
+      return emitUpdateState({
+        status: 'error',
+        hasUpdate: false,
+        latestVersion: APP_VERSION,
+        errorCode: res.errorCode || 'CHECK_FAILED',
+        errorMessage: res.errorMessage || '检查更新失败',
+        checkedAt: Date.now(),
+      });
+    }
+    return emitUpdateState({
+      status: res.hasUpdate ? 'available' : 'up-to-date',
+      hasUpdate: res.hasUpdate,
+      currentVersion: res.currentVersion,
+      latestVersion: res.latestVersion,
+      releaseName: res.releaseName || '',
+      releaseUrl: res.releaseUrl || '',
+      notes: res.notes || '',
+      publishedAt: res.publishedAt || '',
+      asset: res.asset || null,
+      checksumAsset: res.checksumAsset || null,
+      progress: null,
+      downloadedPath: '',
+      verified: false,
+      errorCode: '',
+      errorMessage: '',
+      checkedAt: res.checkedAt || Date.now(),
+    });
+  });
+
+  ipcMain.handle('update:saveConfig', (_event, patch = {}) => {
+    const prev = store.loadSettings();
+    const nextUpdate = { ...(prev.update || store.DEFAULT_UPDATE_SETTINGS) };
+    if (typeof patch.repo === 'string') {
+      const cleanRepo = patch.repo.trim();
+      if (cleanRepo === '') {
+        nextUpdate.repo = updater.DEFAULT_REPO;
+      } else if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(cleanRepo)) {
+        nextUpdate.repo = cleanRepo;
+      } else {
+        return { ok: false, error: { code: 'INVALID_REPO', message: '仓库格式应为 owner/repo' } };
+      }
+    }
+    if (typeof patch.token === 'string') {
+      const trimmed = patch.token.trim();
+      if (trimmed) {
+        nextUpdate.githubTokenEncrypted = encryptApiKey(trimmed);
+        nextUpdate.githubTokenMasked = updater.maskToken(trimmed);
+      }
+    }
+    if (patch.clearToken === true) {
+      nextUpdate.githubTokenEncrypted = '';
+      nextUpdate.githubTokenMasked = '';
+    }
+    const saved = store.saveSettings({ update: nextUpdate });
+    if (updateState.status !== 'downloading' && updateState.status !== 'verifying') {
+      emitUpdateState({ checkedAt: 0, errorCode: '', errorMessage: '' });
+    }
+    return { ok: true, settings: sanitizeSettingsForUi(saved) };
+  });
+
+  ipcMain.handle('update:download', async () => {
+    if (SMOKE) return { ok: false, error: { code: 'SMOKE', message: '测试模式跳过下载' } };
+    if (updateState.status === 'downloading' || updateState.status === 'verifying') {
+      return { ok: true, status: updateState.status };
+    }
+    if (updateState.status === 'ready' && updateState.downloadedPath && fs.existsSync(updateState.downloadedPath)) {
+      return { ok: true, filePath: updateState.downloadedPath, verified: updateState.verified };
+    }
+    if (!updateState.hasUpdate || !updateState.asset) {
+      return { ok: false, error: { code: 'NO_ASSET', message: '当前版本暂无可下载的系统安装包附件' } };
+    }
+
+    const settings = store.loadSettings();
+    const token = decryptApiKey((settings.update && settings.update.githubTokenEncrypted) || '');
+    updateAbort = new AbortController();
+    const signal = updateAbort.signal;
+
+    emitUpdateState({
+      status: 'downloading',
+      progress: {
+        received: 0,
+        total: updateState.asset.size || 0,
+        percent: 0,
+        bytesPerSec: 0,
+      },
+      errorCode: '',
+      errorMessage: '',
+    });
+    setDockProgress(0);
+
+    try {
+      const result = await updater.downloadUpdate({
+        asset: updateState.asset,
+        checksumAsset: updateState.checksumAsset,
+        destDir: paths.updatesDir,
+        token,
+        signal,
+        onProgress: (p) => {
+          if (p.phase === 'verifying') {
+            emitUpdateState({
+              status: 'verifying',
+              progress: { received: p.received, total: p.total, percent: 100, bytesPerSec: 0 },
+            });
+            setDockProgress(1);
+            return;
+          }
+          emitUpdateState({
+            status: 'downloading',
+            progress: {
+              received: p.received || 0,
+              total: p.total || 0,
+              percent: p.percent || 0,
+              bytesPerSec: p.bytesPerSec || 0,
+            },
+          });
+          if (p.total > 0) setDockProgress(Math.max(0.02, Math.min(0.99, (p.percent || 0) / 100)));
+        },
+      });
+      setDockProgress(-1);
+      emitUpdateState({
+        status: 'ready',
+        downloadedPath: result.filePath,
+        verified: Boolean(result.verified),
+        progress: { received: result.size, total: result.size, percent: 100, bytesPerSec: 0 },
+        errorCode: '',
+        errorMessage: '',
+      });
+      showSystemNotification('新版本已准备就绪', `${APP_TITLE} v${updateState.latestVersion} 已下载完成，可重启并更新。`);
+      return { ok: true, filePath: result.filePath, verified: Boolean(result.verified), reused: Boolean(result.reused) };
+    } catch (err) {
+      setDockProgress(-1);
+      if (err && err.name === 'AbortError') {
+        emitUpdateState({ status: 'available', progress: null, errorCode: '', errorMessage: '' });
+        return { ok: false, canceled: true };
+      }
+      const msg = err && err.message ? err.message : '更新包下载失败';
+      emitUpdateState({ status: 'error', errorCode: 'DOWNLOAD_FAILED', errorMessage: msg });
+      return { ok: false, error: { code: 'DOWNLOAD_FAILED', message: msg } };
+    } finally {
+      updateAbort = null;
+    }
+  });
+
+  ipcMain.handle('update:cancel', () => {
+    if (updateAbort) updateAbort.abort();
+    setDockProgress(-1);
+    if (updateState.hasUpdate) {
+      emitUpdateState({ status: 'available', progress: null, errorCode: '', errorMessage: '' });
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('update:install', async () => {
+    if (SMOKE) return { ok: false };
+    if (updateState.status !== 'ready' || !updateState.downloadedPath) {
+      return { ok: false, error: { code: 'NOT_READY', message: '请先下载更新包' } };
+    }
+    const updatesRoot = path.resolve(paths.updatesDir);
+    const resolvedPkg = path.resolve(String(updateState.downloadedPath));
+    const insideUpdates = resolvedPkg === updatesRoot || resolvedPkg.startsWith(`${updatesRoot}${path.sep}`);
+    if (!insideUpdates || !fs.existsSync(resolvedPkg)) {
+      return { ok: false, error: { code: 'INVALID_PACKAGE', message: '更新安装包不存在或路径无效，请重新下载' } };
+    }
+
+    if (installInfo.canAutoInstall) {
+      try {
+        emitUpdateState({ status: 'installing', errorCode: '', errorMessage: '' });
+        updater.spawnUpdateInstaller({
+          installerPath: resolvedPkg,
+          installInfo,
+          currentPid: process.pid,
+          tmpDir: paths.tmpDir,
+        });
+        setTimeout(() => app.quit(), 150);
+        return { ok: true, mode: installInfo.mode, quitting: true };
+      } catch (err) {
+        emitUpdateState({ status: 'ready', errorCode: 'INSTALL_FAILED', errorMessage: err.message || '启动安装程序失败' });
+      }
+    }
+
+    const openErr = await shell.openPath(resolvedPkg);
+    if (openErr) shell.showItemInFolder(resolvedPkg);
+    return { ok: true, mode: 'manual', opened: true, reason: installInfo.reason };
   });
 
   ipcMain.handle('util:pickLocalMedia', async (_event, allowMultiple = false) => {
@@ -2437,6 +2693,7 @@ function createApp() {
     if (loginAbort) loginAbort.abort();
     if (audioExtractAbort) audioExtractAbort.abort();
     if (aiAbort) aiAbort.abort();
+    if (updateAbort) updateAbort.abort();
     queue.cancelAll();
     mediaServer.clear();
     try {

@@ -106,6 +106,7 @@ app.whenReady().then(async () => {
         'cancelJob',
         'cancelLogin',
         'cancelModelDownload',
+        'cancelUpdateDownload',
         'checkUpdate',
         'clearHistory',
         'deleteHistory',
@@ -114,6 +115,7 @@ app.whenReady().then(async () => {
         'downloadImages',
         'downloadModel',
         'downloadResultAudio',
+        'downloadUpdate',
         'downloadVideo',
         'extract',
         'extractAudio',
@@ -122,6 +124,7 @@ app.whenReady().then(async () => {
         'getPathForFile',
         'getPlatformStatus',
         'getState',
+        'installUpdate',
         'listHistory',
         'login',
         'logout',
@@ -138,6 +141,7 @@ app.whenReady().then(async () => {
         'onQueueChanged',
         'onResult',
         'onTtsProgress',
+        'onUpdateState',
         'onUserChanged',
         'openDataDir',
         'openExternal',
@@ -162,6 +166,7 @@ app.whenReady().then(async () => {
         'registerMediaUrl',
         'saveDraft',
         'saveExport',
+        'saveUpdateConfig',
         'searchHistory',
         'setSettings',
         'showInFolder',
@@ -185,6 +190,8 @@ app.whenReady().then(async () => {
       const snapshot = await js('window.bili.getState()');
       assert.equal(snapshot.settings.model, 'large-v3-turbo-q5_0');
       assert.equal(snapshot.settings.language, 'zh');
+      assert.equal(typeof snapshot.settings.update.repo, 'string');
+      assert.equal('githubTokenEncrypted' in snapshot.settings.update, false, '更新配置不能向渲染层暴露密文');
       assert.equal(snapshot.speech.whisperReady, true, '应能找到识别程序');
       assert.equal(snapshot.speech.ffmpegReady, true, '应能找到解码程序');
       assert.ok(Array.isArray(snapshot.speech.models) && snapshot.speech.models.length >= 2);

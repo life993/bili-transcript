@@ -70,8 +70,11 @@ const ALLOWED_HOST_SUFFIXES = Object.freeze([
   'huggingface.co',
   'hf.co',
   'hf-mirror.com',
-  // 应用版本更新只读检查（GitHub Releases API）
+  // 应用版本更新检查与 Release 安装包下载（GitHub Releases API 与官方下载 CDN）
   'api.github.com',
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
 ]);
 
 // 允许访问的端口。4483 是 B 站 mcdn 备用线路使用的端口。

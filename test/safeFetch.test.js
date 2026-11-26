@@ -34,6 +34,10 @@ test('地址校验：放行白名单内的 http / https 地址', () => {
     'https://www.xiaohongshu.com/explore/65a1b2c3d4e5f6a7b8c9d0e1',
     'https://sns-video-bd.xhscdn.com/stream.mp4',
     'https://sns-video-bd.xhscdn.net/stream.mp4',
+    'https://api.github.com/repos/life993/bili-transcript/releases/latest',
+    'https://github.com/life993/bili-transcript/releases/download/v2.4.0/app.dmg',
+    'https://objects.githubusercontent.com/github-production-release-asset/12345/app.dmg',
+    'https://release-assets.githubusercontent.com/github-production-release-asset/12345/app.dmg',
   ]) {
     assert.doesNotThrow(() => assertSafeUrl(url), undefined, url);
   }
@@ -250,4 +254,47 @@ test('safeFetch：POST 携带字符串 body 时自动补充准确 content-length
   });
   assert.equal(res.ok, true);
   assert.equal(transport.calls[0].headers['content-length'], String(Buffer.byteLength(payload)));
+});
+
+test('请求层：同源重定向保留 Authorization，跨源重定向自动剥离 Authorization 并保留 Range', async () => {
+  const sameOrigin = makeLayer((url) =>
+    url === 'https://api.github.com/repos/a/b/releases/1'
+      ? { status: 302, headers: { location: 'https://api.github.com/repos/a/b/releases/2' } }
+      : { status: 200, body: '{"ok":true}' },
+  );
+  await sameOrigin.layer.safeFetch('https://api.github.com/repos/a/b/releases/1', {
+    headers: { Authorization: 'Bearer secret-token' },
+  });
+  assert.equal(sameOrigin.transport.calls.length, 2);
+  assert.equal(sameOrigin.transport.calls[0].headers.authorization, 'Bearer secret-token');
+  assert.equal(sameOrigin.transport.calls[1].headers.authorization, 'Bearer secret-token');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bili-cross-auth-'));
+  try {
+    const target = path.join(dir, 'app.dmg');
+    fs.writeFileSync(`${target}.part`, 'hello');
+    const crossOrigin = makeLayer((url) =>
+      url.startsWith('https://api.github.com/')
+        ? {
+            status: 302,
+            headers: { location: 'https://objects.githubusercontent.com/signed/app.dmg?sig=1' },
+          }
+        : { status: 206, headers: { 'content-length': '6', 'content-range': 'bytes 5-10/11' }, body: [' world'] },
+    );
+    await crossOrigin.layer.safeDownload('https://api.github.com/repos/a/b/releases/assets/99', target, {
+      resume: true,
+      headers: {
+        Authorization: 'Bearer ghp_private_secret',
+        Accept: 'application/octet-stream',
+      },
+    });
+    assert.equal(crossOrigin.transport.calls.length, 2);
+    assert.equal(crossOrigin.transport.calls[0].headers.authorization, 'Bearer ghp_private_secret');
+    assert.equal(crossOrigin.transport.calls[0].headers.range, 'bytes=5-');
+    assert.equal(crossOrigin.transport.calls[1].headers.authorization, undefined);
+    assert.equal(crossOrigin.transport.calls[1].headers.range, 'bytes=5-');
+    assert.equal(fs.readFileSync(target, 'utf8'), 'hello world');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

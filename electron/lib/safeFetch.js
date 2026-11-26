@@ -161,6 +161,22 @@ function assertSafeUrl(rawUrl) {
   return { url, host, port };
 }
 
+function getNormalizedOrigin(urlObj) {
+  const host = urlObj.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
+  const port = urlObj.port === '' ? (urlObj.protocol === 'https:' ? '443' : '80') : urlObj.port;
+  return `${urlObj.protocol}//${host}:${port}`;
+}
+
+function stripCrossOriginAuthHeaders(headers) {
+  const cleaned = {};
+  for (const [key, value] of Object.entries(headers || {})) {
+    const lower = key.toLowerCase();
+    if (lower === 'authorization' || lower === 'proxy-authorization') continue;
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
 function buildRequestHeaders(baseHeaders, target, cookieJar) {
   const headers = {};
   for (const [key, value] of Object.entries(baseHeaders)) {
@@ -236,11 +252,12 @@ function createTransportLayer({ http: httpImpl = http, https: httpsImpl = https 
     let currentUrl = rawUrl;
     let currentMethod = method;
     let currentBody = body;
+    let currentHeaders = { ...headers };
     let res;
 
     for (let hop = 0; ; hop += 1) {
       const target = assertSafeUrl(currentUrl);
-      const reqHeaders = buildRequestHeaders(headers, target, cookieJar);
+      const reqHeaders = buildRequestHeaders(currentHeaders, target, cookieJar);
       if (currentBody !== undefined && currentBody !== null) {
         if (typeof currentBody === 'string' || Buffer.isBuffer(currentBody) || ArrayBuffer.isView(currentBody)) {
           reqHeaders['content-length'] = String(Buffer.byteLength(currentBody));
@@ -264,7 +281,12 @@ function createTransportLayer({ http: httpImpl = http, https: httpsImpl = https 
 
       res.resume(); // 丢掉跳转页正文，释放连接
       if (hop >= maxRedirects) throw new FetchError('重定向次数过多', { code: 'TOO_MANY_REDIRECTS', status });
-      currentUrl = new URL(location, currentUrl).toString();
+      const nextUrlObj = new URL(location, currentUrl);
+      // 跨源重定向时自动剥离鉴权头（如 GitHub API 302 跳转至预签名 CDN），防止 Token 泄露或引发 S3 400；保留 Range 支持断点续传
+      if (getNormalizedOrigin(nextUrlObj) !== getNormalizedOrigin(target.url)) {
+        currentHeaders = stripCrossOriginAuthHeaders(currentHeaders);
+      }
+      currentUrl = nextUrlObj.toString();
       if (status === 303 || ((status === 301 || status === 302) && currentMethod === 'POST')) {
         currentMethod = 'GET';
         currentBody = undefined;

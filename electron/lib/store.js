@@ -46,6 +46,12 @@ const DEFAULT_TTS_SETTINGS = Object.freeze({
   bgmLibrary: [],
 });
 
+const DEFAULT_UPDATE_SETTINGS = Object.freeze({
+  repo: 'life993/bili-transcript',
+  githubTokenEncrypted: '',
+  githubTokenMasked: '',
+});
+
 const DEFAULT_SETTINGS = Object.freeze({
   // 没有字幕的视频是否自动改用本地语音识别
   whisperEnabled: true,
@@ -77,6 +83,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   ai: DEFAULT_AI_SETTINGS,
   // 可选语音合成（Fish Audio TTS）配置
   tts: DEFAULT_TTS_SETTINGS,
+  // 应用内自动检查更新与私有仓库认证配置
+  update: DEFAULT_UPDATE_SETTINGS,
 });
 
 function getDataDir() {
@@ -97,6 +105,7 @@ function getPaths(dataDir = getDataDir()) {
     history: path.join(dataDir, 'history.json'),
     modelsDir: path.join(dataDir, 'models'),
     bgmDir: path.join(dataDir, 'bgm'),
+    updatesDir: path.join(dataDir, 'updates'),
     tmpDir: path.join(dataDir, 'tmp'),
   };
 }
@@ -148,9 +157,15 @@ function loadSettings(dataDir = getDataDir()) {
       ...obj,
       ai: { ...DEFAULT_AI_SETTINGS, ...(obj.ai && typeof obj.ai === 'object' ? obj.ai : {}) },
       tts: { ...DEFAULT_TTS_SETTINGS, ...(obj.tts && typeof obj.tts === 'object' ? obj.tts : {}) },
+      update: { ...DEFAULT_UPDATE_SETTINGS, ...(obj.update && typeof obj.update === 'object' ? obj.update : {}) },
     };
   } catch {
-    return { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_AI_SETTINGS }, tts: { ...DEFAULT_TTS_SETTINGS } };
+    return {
+      ...DEFAULT_SETTINGS,
+      ai: { ...DEFAULT_AI_SETTINGS },
+      tts: { ...DEFAULT_TTS_SETTINGS },
+      update: { ...DEFAULT_UPDATE_SETTINGS },
+    };
   }
 }
 
@@ -162,6 +177,7 @@ function saveSettings(patch, dataDir = getDataDir()) {
     ...patch,
     ai: patch && patch.ai && typeof patch.ai === 'object' ? { ...prev.ai, ...patch.ai } : prev.ai,
     tts: patch && patch.tts && typeof patch.tts === 'object' ? { ...prev.tts, ...patch.tts } : prev.tts,
+    update: patch && patch.update && typeof patch.update === 'object' ? { ...prev.update, ...patch.update } : prev.update,
   };
   atomicWriteFileSync(file, JSON.stringify(next, null, 2), { dirMode: 0o700, mode: 0o600 });
   return next;
@@ -172,6 +188,7 @@ module.exports = {
   DEFAULT_SETTINGS,
   DEFAULT_AI_SETTINGS,
   DEFAULT_TTS_SETTINGS,
+  DEFAULT_UPDATE_SETTINGS,
   getDataDir,
   getPaths,
   getExeExt,

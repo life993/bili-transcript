@@ -4178,3 +4178,137 @@ body.is-resizing * {
     padding-top: 0;
   }
 }
+
+/* ── 版本与自动更新弹窗 ───────────────────────────────── */
+
+.update-token-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.update-token-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.update-token-row .setting-text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.update-token-hint {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+.update-dialog {
+  width: min(520px, 92vw);
+}
+
+.update-version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-soft-border);
+  border-radius: 999px;
+}
+
+.update-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  min-height: 20px;
+}
+
+.update-notes {
+  margin-top: 12px;
+  padding: 12px 14px;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  user-select: text;
+}
+
+.update-notes-heading {
+  margin: 8px 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.update-notes-heading:first-child {
+  margin-top: 0;
+}
+
+.update-notes-p {
+  margin: 4px 0;
+}
+
+.update-notes-list {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+
+.update-notes-list li {
+  margin: 2px 0;
+}
+
+.update-progress-wrap {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.update-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  color: var(--ink-2);
+  background: var(--warn-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.update-alert.is-err {
+  color: var(--err);
+  background: var(--err-soft);
+  border-color: var(--err-border);
+}
+
+.update-alert.is-ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--line);
+}
+
+.update-dialog-actions {
+  margin-top: 18px;
+}

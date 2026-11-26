@@ -17,6 +17,7 @@ const EVENT_CHANNELS = new Set([
   'media:progress',
   'ai:chunk',
   'tts:progress',
+  'update:state',
   'menu:command',
 ]);
 
@@ -119,7 +120,12 @@ contextBridge.exposeInMainWorld('bili', {
   openDataDir: () => ipcRenderer.invoke('util:openDataDir'),
   pickExportDir: () => ipcRenderer.invoke('util:pickExportDir'),
   pickKnowledgeVault: () => ipcRenderer.invoke('util:pickKnowledgeVault'),
-  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
+  checkUpdate: (options) => ipcRenderer.invoke('app:checkUpdate', options),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  cancelUpdateDownload: () => ipcRenderer.invoke('update:cancel'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  saveUpdateConfig: (patch) => ipcRenderer.invoke('update:saveConfig', patch),
+  onUpdateState: (callback) => on('update:state', callback),
   pickLocalMedia: (multi) => ipcRenderer.invoke('util:pickLocalMedia', multi),
   getPathForFile: (file) => (webUtils && typeof webUtils.getPathForFile === 'function' ? webUtils.getPathForFile(file) : ''),
 
