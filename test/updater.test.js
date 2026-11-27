@@ -333,6 +333,8 @@ test('updater 默认公开分发源：旧配置无感迁移且旧 Token 自动�
     const checkRes = await updater.checkForUpdates({
       currentVersion: '2.4.0',
       token: 'ghp_old_private_token',
+      platform: 'darwin',
+      arch: 'arm64',
       fetchImpl: async (_url, opts) => {
         checkCalls += 1;
         if (opts.headers.Authorization) return { ok: false, status: 403, headers: {} };
