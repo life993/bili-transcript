@@ -27,6 +27,11 @@
 
 Windows 版语音识别内置 **Vulkan 通用 GPU 加速 + 多指令集 CPU 动态后端**：支持 NVIDIA / AMD / Intel 显卡自动加速，并在老旧驱动或无独显环境下自动无感回退纯 CPU 运行。
 
+### 应用内自动更新
+
+- `v2.4.1+` 起默认通过公开分发源自动检查更新，**无需配置任何 Token**，支持断点续传下载、SHA-256 完整性校验以及 macOS / Windows 一键重启原地替换升级。
+- 升级过程不会改动数据目录，已下载的语音模型、历史文稿、登录态与 API Key 均 100% 保留；菜单栏与「设置 → 语音与导出 → 版本与自动更新」中也可随时手动检查。
+
 ## 使用
 
 1. 复制 B 站视频链接（完整链接、手机 App 的分享文本、`b23.tv` 短链都行，也可以直接输入 BV 号）。
@@ -70,6 +75,7 @@ Windows 版语音识别内置 **Vulkan 通用 GPU 加速 + 多指令集 CPU 动�
 - `settings.json`：应用与 AI 配置（API Key 通过系统 Keychain / Windows DPAPI 加密）
 - `history.json`：最近提取的历史文稿与草稿
 - `models/`：语音识别模型（每个几百 MB）
+- `updates/`：应用内下载的更新包缓存（升级后启动会自动清理旧包）
 
 删除这个目录等于恢复出厂状态。
 
@@ -98,6 +104,7 @@ electron/
     asr.js         本地语音识别：模型下载、解码、调用 whisper.cpp
     exporter.js    md / txt / docx / srt
     extract.js     一次提取的完整流程
+    updater.js     应用内更新检查、断点续传下载、SHA-256 校验与跨平台原地替换
 renderer/          界面（原生 HTML/CSS/JS，无框架）
 scripts/           命令行、构建脚本、调试工具
 test/              自动化测试

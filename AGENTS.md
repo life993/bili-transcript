@@ -13,12 +13,13 @@
 
 ## 2. Git 同步与双平台发布规范
 
-### 2.1 双远程仓库分工
+### 2.1 双远程仓库与公开分发仓分工
 
-| 远程名 | 平台与地址 | 定位与职责 |
+| 仓库 / 远程名 | 平台与地址 | 定位与职责 |
 | :--- | :--- | :--- |
 | `origin` | Gitee（`git@gitee.com:zuo-pengcheng/bili-transcript.git`，私有） | **仅同步源码**，不上传安装包，不发布 Gitee Releases |
-| `github` | GitHub（`git@github.com:life993/bili-transcript.git`，私有） | **同步源码 + 全自动云端构建**（产物发布至公开分发仓 `life993/bili-transcript-releases`） |
+| `github` | GitHub（`git@github.com:life993/bili-transcript.git`，私有） | **同步源码 + 触发全自动云端构建**（不直接对外存放公开安装包） |
+| 公开分发仓 | GitHub（`https://github.com/life993/bili-transcript-releases`，公开） | **仅存放正式 Release 安装包、`SHA256SUMS.txt` 与中文更新说明**，不含源码、无需本地配置 git remote |
 
 ### 2.2 日常同步与发版流程
 
@@ -26,15 +27,16 @@
   ```bash
   git push origin main && git push github main
   ```
-- **新版本发布（全自动）**：
-  1. 更新 `package.json` 的 `version`（及必要的版本展示/说明），通过测试并提交。
+- **新版本发布（全自动，无需手动操作公开仓）**：
+  1. 同步更新 `package.json` 与 `package-lock.json` 的 `version`，通过测试并提交。
   2. 同步代码到双平台：`git push origin main && git push github main`。
-  3. 创建带 `v` 前缀的注解标签，并**仅推送到 `github`**：
+  3. 创建带 `v` 前缀的注解标签，并**仅推送到 `github`（私有源码仓）**：
      ```bash
      git tag -a vX.Y.Z -m "Release vX.Y.Z"
      git push github vX.Y.Z
      ```
-  4. `.github/workflows/release.yml` 已配置 `draft: false`、`macos-latest` 与 `humbletim/install-vulkan-sdk@v1.2`，推送 `v*` 标签后会自动完成双端测试、构建 macOS `.dmg` 与 Windows `.exe`/`.zip`，并通过 Secret `RELEASE_REPO_TOKEN` 自动发布到公开分发仓 `life993/bili-transcript-releases`（客户端零配置免 Token 检查更新），**无需手动打包或网页上传**。
+  4. `.github/workflows/release.yml` 已配置 `draft: false`、`macos-latest` 与 `humbletim/install-vulkan-sdk@v1.2`，推送 `v*` 标签后会自动完成双端测试、构建 macOS `.dmg` 与 Windows `.exe`/`.zip`、生成 `SHA256SUMS.txt`，并通过私有仓 Secret `RELEASE_REPO_TOKEN`（仅授权公开仓 `Contents: Read and write`）自动发布到公开分发仓 `life993/bili-transcript-releases`（客户端零配置免 Token 检查更新），**无需手动打包、网页上传或单独维护公开仓**。
+  5. **CI 工作流防坑约束**：`publish-release` 任务中 `actions/checkout@v4` 必须排在 `Download all artifacts` 之前，防止 `checkout` 清空工作区导致产物目录与校验文件丢失。
 
 ### 2.3 禁止入库的文件
 
@@ -44,10 +46,10 @@
 
 ## 3. 安全与隐私红线
 
-- **唯一出站通道**：所有网络请求必须走 `electron/lib/safeFetch.js`（白名单域名、拦截内网/本机/保留地址、重定向逐跳复检、限制响应体上限）。
+- **唯一出站通道**：所有网络请求必须走 `electron/lib/safeFetch.js`（白名单域名、拦截内网/本机/保留地址、重定向逐跳复检、跨源重定向自动剥离 `Authorization` / `Proxy-Authorization` 并保留 `Range`、限制响应体上限）。
   - 地址安全校验必须作用在 URL `host` 上，**禁止基于 DNS 解析结果拦截**（避免误杀代理 fake-ip 网络环境）。
-  - 新增支持平台或短链/CDN 域名（如 `xhslink.cn`、`xhscdn.net`）时，必须同步维护 `electron/lib/config.js` 白名单。
-- **凭证隔离与加密**：登录态通过 `electron/lib/cookieJar.js` 按域名严格隔离，不得随 CDN 或模型下载请求泄露；AI API Key 须经系统 Keychain / Windows DPAPI 加密保存。
+  - 新增支持平台、短链/CDN 或更新分发域名（如 `xhslink.cn`、`xhscdn.net`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com`）时，必须同步维护 `electron/lib/config.js` 白名单。
+- **凭证隔离与加密**：登录态通过 `electron/lib/cookieJar.js` 按域名严格隔离，不得随 CDN 或模型下载请求泄露；AI / TTS API Key 及可选的自定义私有仓 GitHub Token 须经系统 Keychain / Windows DPAPI 加密保存；**严禁将任何 GitHub Token 或发布密钥硬编码或提交入库**。
 - **禁止引入 MD5 依赖**：受安全策略限制，B 站接口继续使用免 WBI 签名路径（`x/v2/dm/view`、`x/player/playurl`），不得在主链路强制引入 MD5。
 - **渲染进程零 `innerHTML` 与最小桥接面**：
   - 渲染进程保持沙箱（`sandbox`）、上下文隔离（`contextIsolation`）与严格 CSP（禁止内联脚本/内联事件处理器及渲染层直连外网）。
@@ -69,6 +71,11 @@
 - **窗口与快捷键平台适配**：
   - `preload.js` 同步暴露 `window.bili.platform`，首帧向 `body` 写入 `platform-<platform>` 类名，避免顶栏闪烁。
   - Windows 主窗口保持 `titleBarStyle: 'hidden'` + `titleBarOverlay`（随深浅主题切换实时同步按钮配色）+ `autoHideMenuBar: true`，右侧抽屉从 `top: 48px` 滑出避免被窗口控制按钮遮挡；非 macOS 通过 `localizeShortcuts()` 将 `⌘` / `⇧⌘` 转为 `Ctrl+` / `Ctrl+Shift+`。
+- **应用内自动更新（`electron/lib/updater.js`）**：
+  - 默认更新源固定为公开分发仓 `life993/bili-transcript-releases`；`store.loadSettings()` 须保持旧默认仓库 `life993/bili-transcript` 无感迁移，且检查/下载遇旧 Token `401`/`403`/`404` 自动回退匿名公开请求。
+  - 保持零重型依赖的自研更新架构，**禁止引入 `electron-updater`**（无 Apple Developer ID 正式签名时 Squirrel.Mac 必然校验失败）。
+  - 跨平台路径逻辑必须按目标平台显式使用 `path.posix`（`darwin`）与 `path.win32`（`win32`）；单元测试涉及平台资产匹配时必须显式传入 `platform` 与 `arch`。
+  - 外部更新助手脚本所有路径一律通过环境变量传递（Windows `.ps1` 写入 UTF-8 BOM），保留 `SHA256SUMS.txt` 校验、原子备份失败回滚，以及开发态/只读卷/无写权限降级打开安装包逻辑。
 
 ## 5. AI 整理引擎与多平台提取约定
 
