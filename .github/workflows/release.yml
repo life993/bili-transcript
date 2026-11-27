@@ -112,6 +112,11 @@ jobs:
     needs: [build-mac, build-win]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout tag metadata
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -126,14 +131,10 @@ jobs:
           } > artifacts/SHA256SUMS.txt
           cat artifacts/SHA256SUMS.txt
 
-      - name: Checkout tag metadata
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-
       - name: Prepare release notes
         shell: bash
         run: |
+          mkdir -p artifacts
           SUBJECT=$(git log -1 --pretty=%s)
           {
             echo "### 视频文稿助手 ${GITHUB_REF_NAME}"
