@@ -111,7 +111,7 @@ function detectInstallMode({
   }
 
   if (platform === 'darwin') {
-    const appBundlePath = path.resolve(execPath, '../../..');
+    const appBundlePath = path.posix.resolve(execPath, '../../..');
     if (!appBundlePath.endsWith('.app')) {
       return {
         mode: 'mac-dmg',
@@ -128,7 +128,7 @@ function detectInstallMode({
         reason: '当前正从只读磁盘映像或临时沙盒位置运行，请先将应用拖入「应用程序」文件夹后再使用自动更新',
       };
     }
-    const parentDir = path.dirname(appBundlePath);
+    const parentDir = path.posix.dirname(appBundlePath);
     if (!isWritableDir(parentDir, fsImpl)) {
       return {
         mode: 'mac-dmg',
@@ -146,7 +146,7 @@ function detectInstallMode({
   }
 
   if (platform === 'win32') {
-    const installDir = path.dirname(execPath);
+    const installDir = path.win32.dirname(execPath);
     let hasUninstaller = false;
     try {
       const entries = fsImpl.readdirSync(installDir);
@@ -738,7 +738,7 @@ function spawnUpdateInstaller({
         ...process.env,
         UPD_PID: String(currentPid),
         UPD_DMG: path.resolve(installerPath),
-        UPD_APP: path.resolve(installInfo.appBundlePath),
+        UPD_APP: path.posix.resolve(installInfo.appBundlePath),
         UPD_LOG: logPath,
       },
     });
@@ -755,8 +755,8 @@ function spawnUpdateInstaller({
     const env = {
       ...process.env,
       UPD_PID: String(currentPid),
-      UPD_DIR: path.resolve(installInfo.installDir),
-      UPD_EXE: path.resolve(installInfo.exePath),
+      UPD_DIR: path.win32.resolve(installInfo.installDir),
+      UPD_EXE: path.win32.resolve(installInfo.exePath),
       UPD_LOG: logPath,
     };
     if (isPortable) env.UPD_ZIP = path.resolve(installerPath);
