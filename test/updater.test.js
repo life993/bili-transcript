@@ -8,7 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const updater = require('../electron/lib/updater');
-const { createTransportLayer } = require('../electron/lib/safeFetch');
+const store = require('../electron/lib/store');
+const { createTransportLayer, FetchError } = require('../electron/lib/safeFetch');
 const { createFakeTransport } = require('./helpers/fakeTransport');
 
 test('updater 工具函数：Token 脱敏与 SHA256SUMS 解析', () => {
@@ -311,6 +312,70 @@ test('updater cleanupOldUpdates：自动清理旧版本安装包并保留新版�
     const res = updater.cleanupOldUpdates(dir, '2.3.0');
     assert.equal(res.removed, 2);
     assert.deepEqual(fs.readdirSync(dir), ['视频文稿助手-2.4.0-arm64.dmg']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('updater 默认公开分发源：旧配置无感迁移且旧 Token 自动回退匿名请求', async () => {
+  assert.equal(updater.DEFAULT_REPO, 'life993/bili-transcript-releases');
+  assert.equal(store.DEFAULT_UPDATE_SETTINGS.repo, 'life993/bili-transcript-releases');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bili-upd-migrate-'));
+  try {
+    const settingsPath = store.getPaths(dir).settings;
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, JSON.stringify({ update: { repo: 'life993/bili-transcript', githubTokenMasked: 'gith****1234' } }));
+    const loaded = store.loadSettings(dir);
+    assert.equal(loaded.update.repo, 'life993/bili-transcript-releases');
+
+    let checkCalls = 0;
+    const checkRes = await updater.checkForUpdates({
+      currentVersion: '2.4.0',
+      token: 'ghp_old_private_token',
+      fetchImpl: async (_url, opts) => {
+        checkCalls += 1;
+        if (opts.headers.Authorization) return { ok: false, status: 403, headers: {} };
+        return {
+          ok: true,
+          status: 200,
+          json: () => ({
+            tag_name: 'v2.4.1',
+            html_url: 'https://github.com/life993/bili-transcript-releases/releases/tag/v2.4.1',
+            assets: [
+              {
+                id: 88,
+                name: '视频文稿助手-2.4.1-arm64.dmg',
+                size: 4,
+                url: 'https://api.github.com/repos/life993/bili-transcript-releases/releases/assets/88',
+                browser_download_url: 'https://github.com/life993/bili-transcript-releases/releases/download/v2.4.1/app.dmg',
+              },
+            ],
+          }),
+        };
+      },
+    });
+    assert.equal(checkCalls, 2);
+    assert.equal(checkRes.ok, true);
+    assert.equal(checkRes.hasUpdate, true);
+    assert.equal(checkRes.latestVersion, '2.4.1');
+
+    let dlCalls = 0;
+    const dlRes = await updater.downloadUpdate({
+      asset: checkRes.asset,
+      destDir: dir,
+      token: 'ghp_old_private_token',
+      downloadImpl: async (_url, target, opts) => {
+        dlCalls += 1;
+        if (opts.headers && opts.headers.Authorization) {
+          throw new FetchError('forbidden', { code: 'HTTP_ERROR', status: 403 });
+        }
+        fs.writeFileSync(target, 'abcd');
+        return { filePath: target, received: 4, total: 4 };
+      },
+    });
+    assert.equal(dlCalls, 2);
+    assert.equal(dlRes.size, 4);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

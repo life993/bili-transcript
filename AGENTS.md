@@ -18,7 +18,7 @@
 | 远程名 | 平台与地址 | 定位与职责 |
 | :--- | :--- | :--- |
 | `origin` | Gitee（`git@gitee.com:zuo-pengcheng/bili-transcript.git`，私有） | **仅同步源码**，不上传安装包，不发布 Gitee Releases |
-| `github` | GitHub（`git@github.com:life993/bili-transcript.git`，私有） | **同步源码 + 全自动云端打包发布 Releases** |
+| `github` | GitHub（`git@github.com:life993/bili-transcript.git`，私有） | **同步源码 + 全自动云端构建**（产物发布至公开分发仓 `life993/bili-transcript-releases`） |
 
 ### 2.2 日常同步与发版流程
 
@@ -34,7 +34,7 @@
      git tag -a vX.Y.Z -m "Release vX.Y.Z"
      git push github vX.Y.Z
      ```
-  4. `.github/workflows/release.yml` 已配置 `draft: false`、`macos-latest` 与 `humbletim/install-vulkan-sdk@v1.2`，推送 `v*` 标签后会自动完成双端测试、构建 macOS `.dmg` 与 Windows `.exe`/`.zip` 并直接正式发布到 GitHub Releases，**无需手动打包或网页上传**。
+  4. `.github/workflows/release.yml` 已配置 `draft: false`、`macos-latest` 与 `humbletim/install-vulkan-sdk@v1.2`，推送 `v*` 标签后会自动完成双端测试、构建 macOS `.dmg` 与 Windows `.exe`/`.zip`，并通过 Secret `RELEASE_REPO_TOKEN` 自动发布到公开分发仓 `life993/bili-transcript-releases`（客户端零配置免 Token 检查更新），**无需手动打包或网页上传**。
 
 ### 2.3 禁止入库的文件
 

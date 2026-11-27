@@ -47,7 +47,7 @@ const DEFAULT_TTS_SETTINGS = Object.freeze({
 });
 
 const DEFAULT_UPDATE_SETTINGS = Object.freeze({
-  repo: 'life993/bili-transcript',
+  repo: 'life993/bili-transcript-releases',
   githubTokenEncrypted: '',
   githubTokenMasked: '',
 });
@@ -152,12 +152,17 @@ function loadSettings(dataDir = getDataDir()) {
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     const obj = parsed && typeof parsed === 'object' ? parsed : {};
+    const updateObj = obj.update && typeof obj.update === 'object' ? { ...obj.update } : {};
+    // 旧版默认值无感迁移至公开 Releases 分发仓，避免老用户升级后仍指向私有仓
+    if (updateObj.repo === 'life993/bili-transcript') {
+      updateObj.repo = DEFAULT_UPDATE_SETTINGS.repo;
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...obj,
       ai: { ...DEFAULT_AI_SETTINGS, ...(obj.ai && typeof obj.ai === 'object' ? obj.ai : {}) },
       tts: { ...DEFAULT_TTS_SETTINGS, ...(obj.tts && typeof obj.tts === 'object' ? obj.tts : {}) },
-      update: { ...DEFAULT_UPDATE_SETTINGS, ...(obj.update && typeof obj.update === 'object' ? obj.update : {}) },
+      update: { ...DEFAULT_UPDATE_SETTINGS, ...updateObj },
     };
   } catch {
     return {

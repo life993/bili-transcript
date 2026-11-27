@@ -10,7 +10,7 @@ const { safeFetch, safeDownload, isAbortError } = require('./safeFetch');
 const { USER_AGENT } = require('./config');
 const { sanitizeFilename } = require('./util');
 
-const DEFAULT_REPO = 'life993/bili-transcript';
+const DEFAULT_REPO = 'life993/bili-transcript-releases';
 const MAX_RELEASE_NOTES_CHARS = 4000;
 const STALE_PART_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -258,22 +258,29 @@ async function checkForUpdates({
   }
 
   const cleanToken = String(token || '').trim();
-  const headers = {
+  const baseHeaders = {
     'User-Agent': USER_AGENT,
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   };
-  if (cleanToken) {
-    headers.Authorization = `Bearer ${cleanToken}`;
-  }
-
-  try {
-    const res = await fetchImpl(`https://api.github.com/repos/${cleanRepo}/releases/latest`, {
-      headers,
+  const sendCheckRequest = (withAuth) => {
+    const reqHeaders = { ...baseHeaders };
+    if (withAuth && cleanToken) reqHeaders.Authorization = `Bearer ${cleanToken}`;
+    return fetchImpl(`https://api.github.com/repos/${cleanRepo}/releases/latest`, {
+      headers: reqHeaders,
       signal,
       timeoutMs: 12000,
       maxBodyBytes: 1024 * 1024,
     });
+  };
+
+  try {
+    let res = await sendCheckRequest(Boolean(cleanToken));
+    // 若旧 Token 对目标公开仓库无权限/失效（401/403/404），自动回退匿名请求一次
+    if (!res.ok && cleanToken && [401, 403, 404].includes(Number(res.status) || 0)) {
+      const anonRes = await sendCheckRequest(false);
+      if (anonRes && anonRes.ok) res = anonRes;
+    }
     if (!res.ok) {
       const status = Number(res.status) || 0;
       if (status === 404) {
@@ -412,12 +419,20 @@ async function fetchExpectedSha256({ checksumAsset, assetName, token, fetchImpl,
   if (!checksumAsset || (!checksumAsset.apiUrl && !checksumAsset.browserDownloadUrl)) return '';
   try {
     const req = buildAssetDownloadRequest(checksumAsset, token);
-    const res = await fetchImpl(req.url, {
+    let res = await fetchImpl(req.url, {
       headers: req.headers,
       signal,
       timeoutMs: 12000,
       maxBodyBytes: 256 * 1024,
     });
+    if (!res.ok && String(token || '').trim() && checksumAsset.browserDownloadUrl) {
+      res = await fetchImpl(checksumAsset.browserDownloadUrl, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal,
+        timeoutMs: 12000,
+        maxBodyBytes: 256 * 1024,
+      });
+    }
     if (!res.ok) return '';
     const map = parseSha256Sums(res.text());
     return map.get(assetName) || '';
@@ -500,26 +515,36 @@ async function downloadUpdate({
   }
 
   const req = buildAssetDownloadRequest(asset, token);
-  await downloadImpl(req.url, filePath, {
-    resume: true,
-    headers: req.headers,
-    signal,
-    timeoutMs: 30000,
-    connectTimeoutMs: 15000,
-    onProgress: (p) => {
-      if (!onProgress) return;
-      const total = p.total || asset.size || 0;
-      const received = p.received || 0;
-      const percent = total > 0 ? Math.min(100, Math.round((received / total) * 1000) / 10) : 0;
-      onProgress({
-        phase: 'downloading',
-        received,
-        total,
-        percent,
-        bytesPerSec: p.bytesPerSec || 0,
-      });
-    },
-  });
+  const runDownload = (downloadUrl, headers) =>
+    downloadImpl(downloadUrl, filePath, {
+      resume: true,
+      headers,
+      signal,
+      timeoutMs: 30000,
+      connectTimeoutMs: 15000,
+      onProgress: (p) => {
+        if (!onProgress) return;
+        const total = p.total || asset.size || 0;
+        const received = p.received || 0;
+        const percent = total > 0 ? Math.min(100, Math.round((received / total) * 1000) / 10) : 0;
+        onProgress({
+          phase: 'downloading',
+          received,
+          total,
+          percent,
+          bytesPerSec: p.bytesPerSec || 0,
+        });
+      },
+    });
+
+  try {
+    await runDownload(req.url, req.headers);
+  } catch (err) {
+    const status = Number(err && err.status) || 0;
+    const canFallbackAnon = String(token || '').trim() && asset.browserDownloadUrl && [401, 403, 404].includes(status);
+    if (!canFallbackAnon) throw err;
+    await runDownload(asset.browserDownloadUrl, { 'User-Agent': USER_AGENT });
+  }
 
   const finalStat = await fsp.stat(filePath);
   if (onProgress) {

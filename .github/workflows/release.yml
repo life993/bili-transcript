@@ -126,11 +126,34 @@ jobs:
           } > artifacts/SHA256SUMS.txt
           cat artifacts/SHA256SUMS.txt
 
-      - name: Publish Release
+      - name: Checkout tag metadata
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          SUBJECT=$(git log -1 --pretty=%s)
+          {
+            echo "### 视频文稿助手 ${GITHUB_REF_NAME}"
+            echo ""
+            echo "- ${SUBJECT}"
+            echo ""
+            echo "> 本仓库仅用于公开分发编译产物与校验和（\`SHA256SUMS.txt\`），应用内可直接检查更新并一键替换。"
+          } > artifacts/RELEASE_NOTES.md
+          cat artifacts/RELEASE_NOTES.md
+
+      - name: Publish Release to public releases repository
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          repository: life993/bili-transcript-releases
+          tag_name: ${{ github.ref_name }}
+          name: 视频文稿助手 ${{ github.ref_name }}
           draft: false
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: artifacts/RELEASE_NOTES.md
           files: |
             artifacts/macos-arm64-release/*
             artifacts/windows-x64-release/*

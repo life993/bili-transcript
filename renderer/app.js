@@ -129,7 +129,7 @@
         bgmLibrary: [],
       },
       update: {
-        repo: 'life993/bili-transcript',
+        repo: 'life993/bili-transcript-releases',
         hasToken: false,
         tokenMasked: '',
       },
@@ -440,6 +440,7 @@
     headerCheckUpdateBtn: $('#headerCheckUpdateBtn'),
     settingsUpdateStatusText: $('#settingsUpdateStatusText'),
     settingsCheckUpdateBtn: $('#settingsCheckUpdateBtn'),
+    updateTokenAdvanced: $('#updateTokenAdvanced'),
     updateTokenInput: $('#updateTokenInput'),
     updateTokenMaskedTag: $('#updateTokenMaskedTag'),
     updateSaveTokenBtn: $('#updateSaveTokenBtn'),
@@ -4891,7 +4892,7 @@
     const u = state.update;
     if (el.settingsUpdateStatusText) {
       if (!u || u.status === 'idle') {
-        el.settingsUpdateStatusText.textContent = `当前版本 v${state.version || '0.0.0'} · 支持应用内一键下载与替换更新`;
+        el.settingsUpdateStatusText.textContent = `当前版本 v${state.version || '0.0.0'} · 默认免配置检查公开分发源，支持一键重启替换`;
       } else if (u.status === 'checking') {
         el.settingsUpdateStatusText.textContent = '正在检查 GitHub Releases 最新版本…';
       } else if (u.status === 'up-to-date') {
@@ -5118,6 +5119,7 @@
     el.updateOpenSettingsBtn.addEventListener('click', async () => {
       if (el.updateDialog && el.updateDialog.open) el.updateDialog.close();
       await openSettings('general');
+      if (el.updateTokenAdvanced) el.updateTokenAdvanced.open = true;
       if (el.updateTokenInput) {
         el.updateTokenInput.scrollIntoView({ block: 'center' });
         el.updateTokenInput.focus();

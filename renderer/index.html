@@ -1274,21 +1274,24 @@
           <div class="setting-row">
             <div>
               <strong>版本与自动更新</strong><br>
-              <span id="settingsUpdateStatusText" class="muted small">启动时自动检查 GitHub Releases 新版本</span>
+              <span id="settingsUpdateStatusText" class="muted small">默认通过公开分发源自动检查更新，无需任何配置</span>
             </div>
             <button type="button" id="settingsCheckUpdateBtn" class="btn btn-small">检查更新</button>
           </div>
-          <div class="update-token-box">
-            <div class="setting-row">
-              <label class="field-label" for="updateTokenInput">私有仓库 GitHub Token（可选）<span id="updateTokenMaskedTag" class="muted"></span></label>
-              <button type="button" id="updateClearTokenBtn" class="link small" hidden>清除 Token</button>
+          <details id="updateTokenAdvanced" class="update-token-advanced">
+            <summary class="muted small">高级：自定义私有仓库 Token（默认公开源无需填写）</summary>
+            <div class="update-token-box">
+              <div class="setting-row">
+                <label class="field-label" for="updateTokenInput">私有仓库 GitHub Token（可选）<span id="updateTokenMaskedTag" class="muted"></span></label>
+                <button type="button" id="updateClearTokenBtn" class="link small" hidden>清除 Token</button>
+              </div>
+              <div class="update-token-row">
+                <input id="updateTokenInput" class="setting-text-input" type="password" placeholder="默认公开分发源无需填写；仅自定义私有仓需要" autocomplete="off">
+                <button type="button" id="updateSaveTokenBtn" class="btn btn-small">保存</button>
+              </div>
+              <p class="muted small update-token-hint">Token 将使用系统钥匙串（macOS Keychain / Windows DPAPI）加密保存，仅用于拉取 GitHub Releases。</p>
             </div>
-            <div class="update-token-row">
-              <input id="updateTokenInput" class="setting-text-input" type="password" placeholder="公开仓库留空即可；私有仓库填只读 PAT（Contents: Read-only）" autocomplete="off">
-              <button type="button" id="updateSaveTokenBtn" class="btn btn-small">保存</button>
-            </div>
-            <p class="muted small update-token-hint">Token 将使用系统钥匙串（macOS Keychain / Windows DPAPI）加密保存，仅用于拉取 GitHub Releases。</p>
-          </div>
+          </details>
         </div>
 
         <details class="shortcuts-card">
